@@ -1,0 +1,10 @@
+{
+  "name": "Aurelia Ledger",
+  "short_name": "Aurelia",
+  "description": "Personal financial news, live market rates, and Gemini equity analysis",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f8f9fa",
+  "theme_color": "#131921",
+  "orientation": "portrait"
+}

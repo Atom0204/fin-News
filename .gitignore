@@ -1,0 +1,16 @@
+# Secrets & environment files
+.env
+.env.*
+!.env.example
+
+# Dependencies & build outputs
+node_modules/
+.next/
+out/
+build/
+.vercel/
+
+# OS & logs
+.DS_Store
+Thumbs.db
+*.log
