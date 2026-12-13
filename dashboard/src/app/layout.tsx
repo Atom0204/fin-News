@@ -21,14 +21,14 @@ const jetbrains = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Aurelia Ledger — Financial News & Stock Intelligence",
+  title: "Kashy's Ledger — Financial News & Stock Intelligence",
   description:
     "Minimal personal investment dashboard for live market rates, curated financial news, preferences, and Gemini-powered stock analysis.",
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
-    title: "Aurelia Ledger",
+    title: "Kashy's Ledger",
   },
 };
 

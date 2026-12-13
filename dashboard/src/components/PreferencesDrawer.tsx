@@ -89,7 +89,7 @@ export function PreferencesDrawer({
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = "aurelia-preferences.json";
+    a.download = "kashys-ledger-preferences.json";
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -114,8 +114,8 @@ export function PreferencesDrawer({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-[2px]">
-      <div className="flex h-full w-full max-w-md flex-col border-l border-sand bg-surface shadow-2xl">
+    <div className="fixed inset-0 z-50 flex justify-end bg-black/60">
+      <div className="flex h-full w-full max-w-md flex-col border-l border-sand bg-surface">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-sand px-5 py-4">
           <div>

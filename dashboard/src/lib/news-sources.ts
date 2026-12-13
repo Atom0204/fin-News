@@ -71,7 +71,7 @@ const FEED_SOURCES: FeedSource[] = [
 const parser = new Parser({
   timeout: 6000,
   headers: {
-    "User-Agent": "AureliaLedger/1.0 (+personal-investment-dashboard)",
+    "User-Agent": "KashysLedger/1.0 (+personal-investment-dashboard)",
     "Cache-Control": "no-cache, no-store, must-revalidate",
     Pragma: "no-cache",
   },

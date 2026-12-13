@@ -32,6 +32,42 @@ function safeParseJson<T>(text: string | undefined): T | null {
   }
 }
 
+const GEMINI_MODEL_FALLBACKS = [
+  "gemini-2.5-flash",
+  "gemini-2.5-flash-lite",
+  "gemini-2.0-flash",
+];
+
+async function generateJsonWithFallback(
+  ai: GoogleGenAI,
+  prompt: string,
+  temperature: number
+) {
+  let lastError: unknown;
+  for (const model of GEMINI_MODEL_FALLBACKS) {
+    try {
+      return await ai.models.generateContent({
+        model,
+        contents: prompt,
+        config: {
+          responseMimeType: "application/json",
+          temperature,
+        },
+      });
+    } catch (err) {
+      lastError = err;
+      const msg = err instanceof Error ? err.message : String(err);
+      const isTransient =
+        msg.includes("503") ||
+        msg.includes("UNAVAILABLE") ||
+        msg.includes("429") ||
+        msg.includes("overloaded");
+      if (!isTransient) throw err;
+    }
+  }
+  throw lastError;
+}
+
 interface GeminiCuratedRow {
   id: string;
   category: string;
@@ -106,14 +142,7 @@ ${JSON.stringify(
 )}`;
 
   try {
-    const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash",
-      contents: prompt,
-      config: {
-        responseMimeType: "application/json",
-        temperature: 0,
-      },
-    });
+    const response = await generateJsonWithFallback(ai, prompt, 0);
 
     const parsed = safeParseJson<GeminiCuratedRow[]>(response.text);
     if (!Array.isArray(parsed) || parsed.length === 0) {
@@ -225,14 +254,7 @@ Return ONLY valid JSON matching this exact structure:
   "catalystsToWatch": ["catalyst 1", "catalyst 2", "catalyst 3"]
 }`;
 
-  const response = await ai.models.generateContent({
-    model: "gemini-2.5-flash",
-    contents: prompt,
-    config: {
-      responseMimeType: "application/json",
-      temperature: 0.25,
-    },
-  });
+  const response = await generateJsonWithFallback(ai, prompt, 0.25);
 
   const parsed = safeParseJson<Omit<StockAiAnalysis, "symbol" | "generatedAt">>(
     response.text

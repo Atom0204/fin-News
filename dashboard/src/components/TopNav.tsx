@@ -10,6 +10,7 @@ import {
   TrendingUp,
   Sun,
   Moon,
+  Lock,
 } from "lucide-react";
 import { StockSearchResult } from "@/types/dashboard";
 
@@ -20,6 +21,7 @@ interface TopNavProps {
   onOpenPreferences: () => void;
   isDark: boolean;
   onToggleDark: () => void;
+  onLock: () => void;
   apiFetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 }
 
@@ -30,6 +32,7 @@ export function TopNav({
   onOpenPreferences,
   isDark,
   onToggleDark,
+  onLock,
   apiFetch,
 }: TopNavProps) {
   const [query, setQuery] = useState("");
@@ -108,16 +111,16 @@ export function TopNav({
   };
 
   return (
-    <header className="sticky top-0 z-30 border-b-2 border-accent bg-header text-header-fg shadow-sm">
+    <header className="sticky top-0 z-30 border-b-2 border-accent bg-header text-header-fg">
       <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
         {/* Brand */}
         <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-accent text-accent-fg shadow-xs">
+          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-accent text-accent-fg">
             <TrendingUp className="h-4 w-4" />
           </div>
           <div>
             <h1 className="font-serif text-xl font-semibold tracking-tight text-header-fg">
-              Kashy's Ledger
+              Kashy&apos;s Ledger
             </h1>
             <p className="hidden text-xs text-header-fg/70 sm:block">
               Financial Intelligence, Live Equities &amp; Research Briefs
@@ -140,13 +143,13 @@ export function TopNav({
                 onChange={(e) => handleQueryChange(e.target.value)}
                 placeholder="Search stocks (AAPL, RELIANCE.NS, NVDA)..."
                 aria-label="Search stocks by ticker or company name"
-                className="w-full rounded-lg border border-white/20 bg-white/10 py-2 pl-9 pr-10 text-base text-white placeholder:text-white/60 focus:border-accent focus:bg-white/15 focus:outline-none focus:ring-2 focus:ring-accent/30 sm:pr-14 sm:text-sm"
+                className="w-full rounded-lg border border-header-border bg-header-control py-2 pl-9 pr-10 text-base text-header-fg placeholder:text-header-fg/55 focus:border-accent focus:outline-none sm:pr-14 sm:text-sm"
               />
               <div className="absolute right-2.5 flex items-center gap-1">
                 {isSearching ? (
                   <Loader2 className="h-4 w-4 animate-spin text-accent" />
                 ) : (
-                  <kbd className="hidden rounded border border-white/25 bg-white/10 px-1.5 py-0.5 font-mono text-[10px] text-white/80 sm:inline-block">
+                  <kbd className="hidden rounded border border-header-border bg-header px-1.5 py-0.5 font-mono text-[10px] text-header-fg/75 sm:inline-block">
                     /
                   </kbd>
                 )}
@@ -154,7 +157,7 @@ export function TopNav({
             </div>
 
             {isOpen && (
-              <div className="absolute left-0 right-0 top-full z-40 mt-1.5 overflow-hidden rounded-xl border border-sand bg-surface text-ink shadow-xl">
+              <div className="absolute left-0 right-0 top-full z-40 mt-1.5 overflow-hidden rounded-xl border border-sand bg-surface text-ink">
                 {results.length === 0 ? (
                   <div className="px-4 py-3 text-sm text-slate">
                     No matching tickers found for &ldquo;{query}&rdquo;. Try adding{" "}
@@ -229,16 +232,27 @@ export function TopNav({
             onClick={onToggleDark}
             aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
             title={isDark ? "Switch to Light Mode" : "Switch to Dark Mode"}
-            className="inline-flex shrink-0 items-center justify-center rounded-lg border border-white/20 bg-white/10 p-2 text-white transition-colors hover:border-accent hover:bg-accent hover:text-accent-fg"
+            className="inline-flex shrink-0 items-center justify-center rounded-lg border border-header-border bg-header-control p-2 text-header-fg transition-colors hover:border-accent hover:bg-accent hover:text-accent-fg"
           >
             {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+          </button>
+
+          {/* Lock Dashboard */}
+          <button
+            type="button"
+            onClick={onLock}
+            aria-label="Lock dashboard"
+            title="Lock dashboard"
+            className="inline-flex shrink-0 items-center justify-center rounded-lg border border-header-border bg-header-control p-2 text-header-fg transition-colors hover:border-accent hover:bg-accent hover:text-accent-fg"
+          >
+            <Lock className="h-4 w-4" />
           </button>
 
           {/* Preferences */}
           <button
             type="button"
             onClick={onOpenPreferences}
-            className="inline-flex shrink-0 items-center gap-2 rounded-lg border border-white/20 bg-white/10 px-3 py-2 text-sm font-medium text-white transition-colors hover:border-accent hover:bg-accent hover:text-accent-fg"
+            className="inline-flex shrink-0 items-center gap-2 rounded-lg border border-header-border bg-header-control px-3 py-2 text-sm font-medium text-header-fg transition-colors hover:border-accent hover:bg-accent hover:text-accent-fg"
           >
             <SlidersHorizontal className="h-4 w-4" />
             <span className="hidden sm:inline">Preferences</span>

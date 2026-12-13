@@ -66,7 +66,7 @@ export function StockAnalysisPanel({
   };
 
   return (
-    <section className="overflow-hidden rounded-2xl border border-sand bg-surface shadow-xs">
+    <section className="overflow-hidden rounded-2xl border border-sand bg-surface">
       {/* Header Hero Banner */}
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3 border-b-2 border-accent bg-header p-5 text-header-fg">
         <div>
@@ -74,11 +74,11 @@ export function StockAnalysisPanel({
             <h2 className="font-serif text-xl font-semibold text-header-fg">
               {quote?.name ?? symbol}
             </h2>
-            <span className="rounded border border-white/20 bg-white/10 px-2 py-0.5 font-mono text-xs font-semibold text-header-fg">
+            <span className="rounded border border-header-border bg-header-control px-2 py-0.5 font-mono text-xs font-semibold text-header-fg">
               {symbol}
             </span>
             {quote?.exchange && (
-              <span className="rounded bg-white/15 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-header-fg/85">
+              <span className="rounded bg-header-control px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-header-fg/85">
                 {quote.exchange}
               </span>
             )}
@@ -110,7 +110,7 @@ export function StockAnalysisPanel({
               </span>
             </div>
           ) : isLoadingDetail ? (
-            <div className="mt-2 h-8 w-48 animate-pulse rounded bg-white/15" />
+            <div className="mt-2 h-8 w-48 animate-pulse rounded bg-header-control" />
           ) : null}
         </div>
 
@@ -120,7 +120,7 @@ export function StockAnalysisPanel({
           className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
             inWatchlist
               ? "border-accent bg-accent text-accent-fg"
-              : "border-white/20 bg-white/10 text-white hover:border-accent"
+              : "border-header-border bg-header-control text-header-fg hover:border-accent"
           }`}
         >
           {inWatchlist ? (

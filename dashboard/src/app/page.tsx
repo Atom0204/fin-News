@@ -1,12 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { Newspaper, TrendingUp, LineChart } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Newspaper, TrendingUp, LineChart, StickyNote, Lock } from "lucide-react";
 import { TopNav } from "@/components/TopNav";
 import { MarketPulseStrip } from "@/components/MarketPulseStrip";
 import { NewsFeed } from "@/components/NewsFeed";
 import { WatchlistPanel } from "@/components/WatchlistPanel";
 import { StockAnalysisPanel } from "@/components/StockAnalysisPanel";
+import { NotesPanel } from "@/components/NotesPanel";
 import { PreferencesDrawer } from "@/components/PreferencesDrawer";
 import { PinGateModal } from "@/components/PinGateModal";
 import {
@@ -25,6 +26,8 @@ import {
 } from "@/types/dashboard";
 
 const PIN_SESSION_KEY = "aurelia_dashboard_pin";
+const LOCAL_LOCK_PIN_KEY = "aurelia_local_lock_pin";
+const LOCAL_LOCKED_STATE_KEY = "aurelia_local_locked";
 const GEMINI_SESSION_KEY = "aurelia_gemini_key";
 const THEME_STORAGE_KEY = "aurelia_theme";
 
@@ -36,9 +39,13 @@ export default function DashboardPage() {
   const [isDark, setIsDark] = useState(false);
 
   const [geminiConfiguredOnServer, setGeminiConfiguredOnServer] = useState(true);
+  const [supabaseConfigured, setSupabaseConfigured] = useState(false);
   const [customGeminiKey, setCustomGeminiKey] = useState("");
+  const [pinProtectedOnServer, setPinProtectedOnServer] = useState(false);
+  const [isSettingLocalPin, setIsSettingLocalPin] = useState(false);
   const [pinRequired, setPinRequired] = useState(false);
   const [pinValue, setPinValue] = useState<string>("");
+  const cloudHydratedRef = useRef(false);
 
   // Quotes state (Pulse + Watchlist)
   const [pulseQuotes, setPulseQuotes] = useState<StockQuote[]>([]);
@@ -55,8 +62,9 @@ export default function DashboardPage() {
   const [newsSourcesSummary, setNewsSourcesSummary] = useState<string | undefined>(undefined);
   const [newsLoading, setNewsLoading] = useState(false);
 
-  // Mobile phone tab switcher (desktop shows all columns side-by-side)
-  const [mobileTab, setMobileTab] = useState<"news" | "watchlist" | "analyze">("news");
+  // Tab switchers: desktop left column & mobile bottom navigation
+  const [desktopLeftTab, setDesktopLeftTab] = useState<"news" | "notes">("news");
+  const [mobileTab, setMobileTab] = useState<"news" | "watchlist" | "analyze" | "notes">("news");
 
   // Stock Analysis state
   const [selectedSymbol, setSelectedSymbol] = useState<string>("RELIANCE.NS");
@@ -105,6 +113,7 @@ export default function DashboardPage() {
         const data = (await res.json()) as {
           geminiConfigured?: boolean;
           pinProtected?: boolean;
+          supabaseConfigured?: boolean;
         };
         if (!active) return;
 
@@ -120,6 +129,8 @@ export default function DashboardPage() {
           setCustomGeminiKey(storedGeminiKey);
         }
         setGeminiConfiguredOnServer(Boolean(data.geminiConfigured));
+        setPinProtectedOnServer(Boolean(data.pinProtected));
+        setSupabaseConfigured(Boolean(data.supabaseConfigured));
 
         if (data.pinProtected) {
           if (!storedPin) {
@@ -133,6 +144,11 @@ export default function DashboardPage() {
               setPinRequired(true);
             }
           }
+        } else if (
+          window.sessionStorage.getItem(LOCAL_LOCKED_STATE_KEY) === "1" &&
+          window.localStorage.getItem(LOCAL_LOCK_PIN_KEY)
+        ) {
+          setPinRequired(true);
         }
       } catch {
         if (!active) return;
@@ -152,17 +168,56 @@ export default function DashboardPage() {
   }, []);
 
   const handleUnlockPin = async (pin: string) => {
-    const res = await fetch("/api/health", {
-      method: "POST",
-      headers: { "x-dashboard-pin": pin },
-    });
-    if (res.ok) {
-      setPinValue(pin);
-      window.sessionStorage.setItem(PIN_SESSION_KEY, pin);
+    if (pinProtectedOnServer) {
+      const res = await fetch("/api/health", {
+        method: "POST",
+        headers: { "x-dashboard-pin": pin },
+      });
+      if (res.ok) {
+        setPinValue(pin);
+        window.sessionStorage.setItem(PIN_SESSION_KEY, pin);
+        setPinRequired(false);
+        return true;
+      }
+      return false;
+    }
+
+    if (isSettingLocalPin) {
+      window.localStorage.setItem(LOCAL_LOCK_PIN_KEY, pin);
+      window.sessionStorage.setItem(LOCAL_LOCKED_STATE_KEY, "1");
+      setIsSettingLocalPin(false);
+      setPinRequired(true);
+      return true;
+    }
+
+    const savedLocalPin = window.localStorage.getItem(LOCAL_LOCK_PIN_KEY);
+    if (savedLocalPin && pin === savedLocalPin) {
+      window.sessionStorage.removeItem(LOCAL_LOCKED_STATE_KEY);
       setPinRequired(false);
       return true;
     }
     return false;
+  };
+
+  const handleLockDashboard = () => {
+    setPrefsOpen(false);
+    if (pinProtectedOnServer) {
+      setPinValue("");
+      window.sessionStorage.removeItem(PIN_SESSION_KEY);
+      setIsSettingLocalPin(false);
+      setPinRequired(true);
+      return;
+    }
+
+    const savedLocalPin = window.localStorage.getItem(LOCAL_LOCK_PIN_KEY);
+    if (savedLocalPin) {
+      window.sessionStorage.setItem(LOCAL_LOCKED_STATE_KEY, "1");
+      setIsSettingLocalPin(false);
+      setPinRequired(true);
+    } else {
+      setIsSettingLocalPin(true);
+      setPinRequired(true);
+    }
   };
 
   // Fetch Pulse & Watchlist live quotes
@@ -260,6 +315,73 @@ export default function DashboardPage() {
     [apiFetch, pinRequired]
   );
 
+  const persistPreferencesToCloud = useCallback(
+    async (nextPrefs: DashboardPreferences, nextDark: boolean) => {
+      if (!supabaseConfigured || pinRequired) return;
+      try {
+        await apiFetch("/api/preferences", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            preferences: nextPrefs,
+            theme: nextDark ? "dark" : "light",
+          }),
+        });
+      } catch {
+        // Keep localStorage intact if offline
+      }
+    },
+    [apiFetch, pinRequired, supabaseConfigured]
+  );
+
+  // Hydrate cloud preferences & theme once unlocked
+  useEffect(() => {
+    if (!prefsLoaded || pinRequired || !supabaseConfigured || cloudHydratedRef.current) {
+      return;
+    }
+    cloudHydratedRef.current = true;
+
+    (async () => {
+      try {
+        const res = await apiFetch("/api/preferences");
+        if (!res.ok) return;
+        const data = (await res.json()) as {
+          persistedInCloud?: boolean;
+          preferences?: DashboardPreferences | null;
+          theme?: "light" | "dark" | null;
+        };
+        if (!data.persistedInCloud) return;
+
+        if (data.preferences) {
+          setPreferences(data.preferences);
+          savePreferences(data.preferences);
+          if (data.preferences.watchlist.length > 0) {
+            setSelectedSymbol(data.preferences.watchlist[0]);
+          }
+        } else {
+          await persistPreferencesToCloud(preferences, isDark);
+        }
+
+        if (data.theme) {
+          const dark = data.theme === "dark";
+          setIsDark(dark);
+          document.documentElement.classList.toggle("dark", dark);
+          window.localStorage.setItem(THEME_STORAGE_KEY, data.theme);
+        }
+      } catch {
+        // Ignore transient network errors on startup
+      }
+    })();
+  }, [
+    prefsLoaded,
+    pinRequired,
+    supabaseConfigured,
+    apiFetch,
+    preferences,
+    isDark,
+    persistPreferencesToCloud,
+  ]);
+
   // Trigger initial data fetches once preferences & pin state settle
   useEffect(() => {
     if (!prefsLoaded || pinRequired) return;
@@ -310,6 +432,7 @@ export default function DashboardPage() {
     const updated = { ...preferences, watchlist: nextWatchlist };
     setPreferences(updated);
     savePreferences(updated);
+    void persistPreferencesToCloud(updated, isDark);
   };
 
   const handleAddToWatchlist = (symbol: string) => {
@@ -321,11 +444,13 @@ export default function DashboardPage() {
     };
     setPreferences(updated);
     savePreferences(updated);
+    void persistPreferencesToCloud(updated, isDark);
   };
 
   const handleSavePreferences = (next: DashboardPreferences) => {
     setPreferences(next);
     savePreferences(next);
+    void persistPreferencesToCloud(next, isDark);
     void fetchNews(next, true);
     void fetchAllQuotes(next);
   };
@@ -371,15 +496,47 @@ export default function DashboardPage() {
     } catch {
       // ignore storage errors
     }
+    void persistPreferencesToCloud(preferences, next);
   };
 
   const inWatchlist = preferences.watchlist.some(
     (s) => s.toUpperCase() === selectedSymbol.toUpperCase()
   );
 
+  if (!prefsLoaded) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center bg-canvas px-4 text-ink">
+        <div className="flex items-center gap-3 rounded-xl border border-sand bg-surface px-5 py-4">
+          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-header text-header-fg">
+            <Lock className="h-4 w-4 text-accent" />
+          </div>
+          <div>
+            <div className="font-serif text-base font-semibold text-ink">
+              Kashy&apos;s Ledger
+            </div>
+            <div className="text-xs text-slate">Verifying access...</div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (pinRequired) {
+    return (
+      <PinGateModal
+        key={isSettingLocalPin ? "setup" : "unlock"}
+        isSettingLocalPin={isSettingLocalPin}
+        onUnlock={handleUnlockPin}
+        onCancelSetup={() => {
+          setIsSettingLocalPin(false);
+          setPinRequired(false);
+        }}
+      />
+    );
+  }
+
   return (
     <div className="flex min-h-screen flex-col bg-canvas text-ink">
-      {pinRequired && <PinGateModal onUnlock={handleUnlockPin} />}
 
       <TopNav
         onSelectSymbol={handleSelectSymbol}
@@ -388,6 +545,7 @@ export default function DashboardPage() {
         onOpenPreferences={() => setPrefsOpen(true)}
         isDark={isDark}
         onToggleDark={handleToggleDark}
+        onLock={handleLockDashboard}
         apiFetch={apiFetch}
       />
 
@@ -400,29 +558,91 @@ export default function DashboardPage() {
 
       <main className="mx-auto w-full max-w-[1440px] flex-1 px-3 py-4 pb-24 sm:px-6 sm:py-6 lg:px-8 lg:pb-8">
         <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
-          {/* Left Column: Financial & Investment News */}
+          {/* Left Column: Financial & Investment News or Quick Notes */}
           <div
             className={`lg:col-span-7 ${
-              mobileTab === "news" ? "block" : "hidden lg:block"
+              mobileTab === "news" || mobileTab === "notes"
+                ? "block"
+                : "hidden lg:block"
             }`}
           >
-            <NewsFeed
-              items={newsItems}
-              fetchedAt={newsFetchedAt}
-              aiEnhanced={newsAiEnhanced}
-              warning={newsWarning}
-              statusNote={newsStatusNote}
-              sourcesSummary={newsSourcesSummary}
-              isLoading={newsLoading}
-              onRefresh={() => void fetchNews(preferences, true)}
-              onSelectTicker={handleSelectSymbol}
-            />
+            {/* Desktop section switcher */}
+            <div className="mb-3 hidden items-center gap-2 lg:flex">
+              <button
+                type="button"
+                onClick={() => setDesktopLeftTab("news")}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                  desktopLeftTab === "news"
+                    ? "border-accent bg-accent text-accent-fg"
+                    : "border-sand bg-surface text-slate hover:text-ink"
+                }`}
+              >
+                <Newspaper className="h-3.5 w-3.5" />
+                <span>Market Briefs</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setDesktopLeftTab("notes")}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                  desktopLeftTab === "notes"
+                    ? "border-accent bg-accent text-accent-fg"
+                    : "border-sand bg-surface text-slate hover:text-ink"
+                }`}
+              >
+                <StickyNote className="h-3.5 w-3.5" />
+                <span>Quick Notes &amp; Clippings</span>
+              </button>
+            </div>
+
+            <div
+              className={
+                mobileTab === "news"
+                  ? desktopLeftTab === "news"
+                    ? "block"
+                    : "block lg:hidden"
+                  : desktopLeftTab === "news"
+                    ? "hidden lg:block"
+                    : "hidden"
+              }
+            >
+              <NewsFeed
+                items={newsItems}
+                fetchedAt={newsFetchedAt}
+                aiEnhanced={newsAiEnhanced}
+                warning={newsWarning}
+                statusNote={newsStatusNote}
+                sourcesSummary={newsSourcesSummary}
+                isLoading={newsLoading}
+                onRefresh={() => void fetchNews(preferences, true)}
+                onSelectTicker={handleSelectSymbol}
+              />
+            </div>
+
+            <div
+              className={
+                mobileTab === "notes"
+                  ? desktopLeftTab === "notes"
+                    ? "block"
+                    : "block lg:hidden"
+                  : desktopLeftTab === "notes"
+                    ? "hidden lg:block"
+                    : "hidden"
+              }
+            >
+              <NotesPanel
+                supabaseConfigured={supabaseConfigured}
+                isUnlocked={prefsLoaded && !pinRequired}
+                apiFetch={apiFetch}
+              />
+            </div>
           </div>
 
           {/* Right Column: Live Watchlist + Stock Analysis */}
           <div
             className={`space-y-6 lg:col-span-5 ${
-              mobileTab !== "news" ? "block" : "hidden lg:block"
+              mobileTab === "watchlist" || mobileTab === "analyze"
+                ? "block"
+                : "hidden lg:block"
             }`}
           >
             <div
@@ -468,9 +688,9 @@ export default function DashboardPage() {
       {/* Sticky Bottom Navigation for Phones */}
       <nav
         aria-label="Mobile sections"
-        className="fixed inset-x-0 bottom-0 z-30 border-t-2 border-accent bg-header/95 text-header-fg backdrop-blur-md lg:hidden pb-[env(safe-area-inset-bottom)]"
+        className="fixed inset-x-0 bottom-0 z-30 border-t-2 border-accent bg-header text-header-fg lg:hidden pb-[env(safe-area-inset-bottom)]"
       >
-        <div className="grid grid-cols-3">
+        <div className="grid grid-cols-4">
           <button
             type="button"
             onClick={() => setMobileTab("news")}
@@ -490,7 +710,7 @@ export default function DashboardPage() {
             }`}
           >
             <TrendingUp className="h-4 w-4" />
-            <span>Watchlist ({preferences.watchlist.length})</span>
+            <span>Watchlist</span>
           </button>
 
           <button
@@ -501,9 +721,20 @@ export default function DashboardPage() {
             }`}
           >
             <LineChart className="h-4 w-4" />
-            <span className="max-w-[96px] truncate font-mono text-[10px]">
+            <span className="max-w-[76px] truncate font-mono text-[10px]">
               {selectedSymbol}
             </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setMobileTab("notes")}
+            className={`flex flex-col items-center justify-center gap-1 py-2.5 text-[11px] font-semibold transition-colors ${
+              mobileTab === "notes" ? "text-accent" : "text-header-fg/70"
+            }`}
+          >
+            <StickyNote className="h-4 w-4" />
+            <span>Notes</span>
           </button>
         </div>
       </nav>

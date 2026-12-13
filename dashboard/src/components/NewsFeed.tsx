@@ -67,7 +67,7 @@ export function NewsFeed({
   };
 
   return (
-    <section className="flex flex-col overflow-hidden rounded-2xl border border-sand bg-surface shadow-xs">
+    <section className="flex flex-col overflow-hidden rounded-2xl border border-sand bg-surface">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-accent bg-header px-5 py-4 text-header-fg">
         <div>
@@ -76,7 +76,7 @@ export function NewsFeed({
               Investment &amp; Market Briefs
             </h2>
             {aiEnhanced && (
-              <span className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/10 px-2 py-0.5 text-[11px] font-medium text-header-fg">
+              <span className="inline-flex items-center gap-1 rounded-full border border-header-border bg-header-control px-2 py-0.5 text-[11px] font-medium text-header-fg">
                 <Sparkles className="h-3 w-3 text-accent" />
                 Curated
               </span>

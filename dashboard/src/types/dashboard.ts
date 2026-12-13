@@ -115,3 +115,23 @@ export interface StockAiAnalysis {
   valuationContext: string;
   catalystsToWatch: string[];
 }
+
+export type ThemeMode = "light" | "dark";
+
+export interface NoteLink {
+  url: string;
+  label?: string;
+}
+
+export interface NoteItem {
+  id: string;
+  title: string;
+  content: string;
+  links: NoteLink[];
+  imagePaths: string[];
+  imageUrls: string[];
+  tags: string[];
+  isPinned: boolean;
+  createdAt: string;
+  updatedAt: string;
+}

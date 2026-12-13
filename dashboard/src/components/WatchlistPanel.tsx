@@ -30,7 +30,7 @@ export function WatchlistPanel({
   const quoteBySymbol = new Map(quotes.map((q) => [q.symbol.toUpperCase(), q]));
 
   return (
-    <section className="overflow-hidden rounded-2xl border border-sand bg-surface shadow-xs">
+    <section className="overflow-hidden rounded-2xl border border-sand bg-surface">
       <div className="flex items-center justify-between border-b-2 border-accent bg-header px-5 py-3.5 text-header-fg">
         <div>
           <div className="flex items-center gap-2">
@@ -38,7 +38,7 @@ export function WatchlistPanel({
               Live Watchlist
             </h2>
             {refreshSeconds > 0 && (
-              <span className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/10 px-2 py-0.5 text-[10px] font-medium text-header-fg">
+              <span className="inline-flex items-center gap-1 rounded-full border border-header-border bg-header-control px-2 py-0.5 text-[10px] font-medium text-header-fg">
                 <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-gain" />
                 Live {refreshSeconds}s
               </span>
@@ -56,7 +56,7 @@ export function WatchlistPanel({
           onClick={onRefreshQuotes}
           disabled={isLoading}
           title="Refresh live stock rates"
-          className="inline-flex items-center gap-1.5 rounded-lg border border-white/20 bg-white/10 px-2.5 py-1.5 text-xs font-medium text-white transition-colors hover:border-accent hover:bg-accent hover:text-accent-fg disabled:opacity-60"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-header-border bg-header-control px-2.5 py-1.5 text-xs font-medium text-header-fg transition-colors hover:border-accent hover:bg-accent hover:text-accent-fg disabled:opacity-60"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? "animate-spin" : ""}`} />
           <span>Rates</span>

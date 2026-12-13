@@ -172,8 +172,8 @@ export function StockChart({
           >
             <defs>
               <linearGradient id="priceAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={strokeColor} stopOpacity="0.22" />
-                <stop offset="100%" stopColor={strokeColor} stopOpacity="0.01" />
+                <stop offset="0%" stopColor={strokeColor} stopOpacity="0.10" />
+                <stop offset="100%" stopColor={strokeColor} stopOpacity="0.00" />
               </linearGradient>
             </defs>
 
@@ -208,7 +208,7 @@ export function StockChart({
               d={linePath}
               fill="none"
               stroke={strokeColor}
-              strokeWidth="2.2"
+              strokeWidth="1.8"
               strokeLinejoin="round"
               strokeLinecap="round"
             />
