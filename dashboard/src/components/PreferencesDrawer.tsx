@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { X, Plus, RotateCcw, Download, Upload } from "lucide-react";
+import { X, Plus, RotateCcw, Download, Upload, Cloud, HardDrive, Loader2 } from "lucide-react";
 import {
   DashboardPreferences,
   InvestmentTopic,
@@ -18,16 +18,18 @@ interface PreferencesDrawerProps {
   isOpen: boolean;
   preferences: DashboardPreferences;
   geminiConfiguredOnServer: boolean;
+  supabaseConfigured: boolean;
   customGeminiKey: string;
   onSaveCustomGeminiKey: (key: string) => void;
   onClose: () => void;
-  onSave: (next: DashboardPreferences) => void;
+  onSave: (next: DashboardPreferences) => Promise<string | null>;
 }
 
 export function PreferencesDrawer({
   isOpen,
   preferences,
   geminiConfiguredOnServer,
+  supabaseConfigured,
   customGeminiKey,
   onSaveCustomGeminiKey,
   onClose,
@@ -37,6 +39,8 @@ export function PreferencesDrawer({
   const [keyDraft, setKeyDraft] = useState<string>(customGeminiKey);
   const [tickerInput, setTickerInput] = useState("");
   const [importError, setImportError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
 
   if (!isOpen) return null;
 
@@ -107,9 +111,23 @@ export function PreferencesDrawer({
     }
   };
 
-  const handleApply = () => {
+  const handleApply = async () => {
+    setSaveError(null);
+    const pendingTicker = tickerInput.trim().toUpperCase();
+    const finalDraft =
+      pendingTicker && !draft.watchlist.includes(pendingTicker)
+        ? { ...draft, watchlist: [...draft.watchlist, pendingTicker] }
+        : draft;
+
+    setIsSaving(true);
     onSaveCustomGeminiKey(keyDraft.trim());
-    onSave(draft);
+    const err = await onSave(finalDraft);
+    setIsSaving(false);
+
+    if (err) {
+      setSaveError(err);
+      return;
+    }
     onClose();
   };
 
@@ -122,8 +140,18 @@ export function PreferencesDrawer({
             <h2 className="font-serif text-xl font-semibold text-ink">
               Dashboard Preferences
             </h2>
-            <p className="text-xs text-slate">
-              Customize markets, news curation, and live rate cadence
+            <p className="mt-0.5 flex items-center gap-1.5 text-xs text-slate">
+              {supabaseConfigured ? (
+                <>
+                  <Cloud className="h-3.5 w-3.5 text-gain" />
+                  <span>Cloud sync active (Supabase)</span>
+                </>
+              ) : (
+                <>
+                  <HardDrive className="h-3.5 w-3.5 text-accent-text" />
+                  <span>Local browser storage only</span>
+                </>
+              )}
             </p>
           </div>
           <button
@@ -385,21 +413,31 @@ export function PreferencesDrawer({
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-end gap-2.5 border-t border-sand px-5 py-3.5">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg border border-sand bg-surface px-4 py-2 text-xs font-medium text-ink hover:bg-muted"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            onClick={handleApply}
-            className="rounded-lg bg-accent px-4 py-2 text-xs font-semibold text-accent-fg hover:bg-accent-hover"
-          >
-            Save &amp; Apply
-          </button>
+        <div className="border-t border-sand px-5 py-3.5">
+          {saveError && (
+            <p className="mb-2.5 rounded-lg border border-loss/30 bg-loss-soft px-3 py-2 text-xs text-loss">
+              {saveError}
+            </p>
+          )}
+          <div className="flex items-center justify-end gap-2.5">
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={isSaving}
+              className="rounded-lg border border-sand bg-surface px-4 py-2 text-xs font-medium text-ink hover:bg-muted disabled:opacity-60"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleApply()}
+              disabled={isSaving}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-4 py-2 text-xs font-semibold text-accent-fg hover:bg-accent-hover disabled:opacity-60"
+            >
+              {isSaving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              <span>{isSaving ? "Saving..." : "Save & Apply"}</span>
+            </button>
+          </div>
         </div>
       </div>
     </div>

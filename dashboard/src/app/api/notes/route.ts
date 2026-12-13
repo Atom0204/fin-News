@@ -65,13 +65,18 @@ async function mapDbNote(
   };
 }
 
+const NO_STORE_HEADERS = { "Cache-Control": "no-store, max-age=0" };
+
 export async function GET(request: Request) {
   const denied = checkDashboardPin(request);
   if (denied) return denied;
 
   const supabase = getSupabaseAdmin();
   if (!supabase) {
-    return NextResponse.json({ notes: [], persistedInCloud: false });
+    return NextResponse.json(
+      { notes: [], persistedInCloud: false },
+      { headers: NO_STORE_HEADERS }
+    );
   }
 
   try {
@@ -93,7 +98,10 @@ export async function GET(request: Request) {
     const rows = (data ?? []) as DbNoteRow[];
     const notes = await Promise.all(rows.map((r) => mapDbNote(r, supabase)));
 
-    return NextResponse.json({ notes, persistedInCloud: true });
+    return NextResponse.json(
+      { notes, persistedInCloud: true },
+      { headers: NO_STORE_HEADERS }
+    );
   } catch (err) {
     console.error("Notes GET error:", err);
     return NextResponse.json(

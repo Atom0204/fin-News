@@ -40,6 +40,7 @@ export default function DashboardPage() {
 
   const [geminiConfiguredOnServer, setGeminiConfiguredOnServer] = useState(true);
   const [supabaseConfigured, setSupabaseConfigured] = useState(false);
+  const [cloudReady, setCloudReady] = useState(false);
   const [customGeminiKey, setCustomGeminiKey] = useState("");
   const [pinProtectedOnServer, setPinProtectedOnServer] = useState(false);
   const [isSettingLocalPin, setIsSettingLocalPin] = useState(false);
@@ -86,7 +87,11 @@ export default function DashboardPage() {
       if (customGeminiKey) {
         headers.set("x-gemini-api-key", customGeminiKey);
       }
-      const res = await fetch(input, { ...init, headers });
+      const res = await fetch(input, {
+        cache: "no-store",
+        ...init,
+        headers,
+      });
       if (res.status === 401) {
         setPinRequired(true);
       }
@@ -109,7 +114,7 @@ export default function DashboardPage() {
         window.sessionStorage.getItem(GEMINI_SESSION_KEY) ?? "";
 
       try {
-        const res = await fetch("/api/health");
+        const res = await fetch("/api/health", { cache: "no-store" });
         const data = (await res.json()) as {
           geminiConfigured?: boolean;
           pinProtected?: boolean;
@@ -130,7 +135,11 @@ export default function DashboardPage() {
         }
         setGeminiConfiguredOnServer(Boolean(data.geminiConfigured));
         setPinProtectedOnServer(Boolean(data.pinProtected));
-        setSupabaseConfigured(Boolean(data.supabaseConfigured));
+        const hasSupabase = Boolean(data.supabaseConfigured);
+        setSupabaseConfigured(hasSupabase);
+        if (!hasSupabase) {
+          setCloudReady(true);
+        }
 
         if (data.pinProtected) {
           if (!storedPin) {
@@ -157,6 +166,7 @@ export default function DashboardPage() {
         if (saved.watchlist.length > 0) {
           setSelectedSymbol(saved.watchlist[0]);
         }
+        setCloudReady(true);
       } finally {
         if (active) setPrefsLoaded(true);
       }
@@ -201,6 +211,8 @@ export default function DashboardPage() {
 
   const handleLockDashboard = () => {
     setPrefsOpen(false);
+    cloudHydratedRef.current = false;
+    setCloudReady(false);
     if (pinProtectedOnServer) {
       setPinValue("");
       window.sessionStorage.removeItem(PIN_SESSION_KEY);
@@ -316,10 +328,13 @@ export default function DashboardPage() {
   );
 
   const persistPreferencesToCloud = useCallback(
-    async (nextPrefs: DashboardPreferences, nextDark: boolean) => {
-      if (!supabaseConfigured || pinRequired) return;
+    async (
+      nextPrefs: DashboardPreferences,
+      nextDark: boolean
+    ): Promise<string | null> => {
+      if (!supabaseConfigured || pinRequired) return null;
       try {
-        await apiFetch("/api/preferences", {
+        const res = await apiFetch("/api/preferences", {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -327,8 +342,15 @@ export default function DashboardPage() {
             theme: nextDark ? "dark" : "light",
           }),
         });
+        if (!res.ok) {
+          const data = (await res.json().catch(() => ({}))) as {
+            error?: string;
+          };
+          return data.error ?? `Failed to save preferences (${res.status}).`;
+        }
+        return null;
       } catch {
-        // Keep localStorage intact if offline
+        return "Network error while saving preferences to Supabase.";
       }
     },
     [apiFetch, pinRequired, supabaseConfigured]
@@ -370,6 +392,8 @@ export default function DashboardPage() {
         }
       } catch {
         // Ignore transient network errors on startup
+      } finally {
+        setCloudReady(true);
       }
     })();
   }, [
@@ -382,35 +406,40 @@ export default function DashboardPage() {
     persistPreferencesToCloud,
   ]);
 
-  // Trigger initial data fetches once preferences & pin state settle
+  // Trigger initial data fetches once preferences, pin state, and cloud sync settle
   useEffect(() => {
-    if (!prefsLoaded || pinRequired) return;
+    if (!prefsLoaded || pinRequired || !cloudReady) return;
     const id = setTimeout(() => {
       void fetchAllQuotes(preferences);
       void fetchNews(preferences, false);
     }, 0);
     return () => clearTimeout(id);
-  }, [prefsLoaded, pinRequired, preferences, fetchAllQuotes, fetchNews]);
+  }, [prefsLoaded, pinRequired, cloudReady, preferences, fetchAllQuotes, fetchNews]);
 
   // Auto-poll live quotes on configured interval
   useEffect(() => {
-    if (!prefsLoaded || pinRequired || preferences.quoteRefreshSeconds <= 0) {
+    if (
+      !prefsLoaded ||
+      pinRequired ||
+      !cloudReady ||
+      preferences.quoteRefreshSeconds <= 0
+    ) {
       return;
     }
     const timer = setInterval(() => {
       void fetchAllQuotes(preferences);
     }, preferences.quoteRefreshSeconds * 1000);
     return () => clearInterval(timer);
-  }, [prefsLoaded, pinRequired, preferences, fetchAllQuotes]);
+  }, [prefsLoaded, pinRequired, cloudReady, preferences, fetchAllQuotes]);
 
   // Fetch stock detail when selectedSymbol or chartRange changes
   useEffect(() => {
-    if (!prefsLoaded || pinRequired || !selectedSymbol) return;
+    if (!prefsLoaded || pinRequired || !cloudReady || !selectedSymbol) return;
     const id = setTimeout(() => {
       void fetchDetail(selectedSymbol, chartRange);
     }, 0);
     return () => clearTimeout(id);
-  }, [prefsLoaded, pinRequired, selectedSymbol, chartRange, fetchDetail]);
+  }, [prefsLoaded, pinRequired, cloudReady, selectedSymbol, chartRange, fetchDetail]);
 
   const handleSelectSymbol = (symbol: string) => {
     const clean = symbol.trim().toUpperCase();
@@ -447,12 +476,21 @@ export default function DashboardPage() {
     void persistPreferencesToCloud(updated, isDark);
   };
 
-  const handleSavePreferences = (next: DashboardPreferences) => {
+  const handleSavePreferences = async (
+    next: DashboardPreferences
+  ): Promise<string | null> => {
     setPreferences(next);
     savePreferences(next);
-    void persistPreferencesToCloud(next, isDark);
+    if (
+      next.watchlist.length > 0 &&
+      !next.watchlist.some((s) => s.toUpperCase() === selectedSymbol.toUpperCase())
+    ) {
+      setSelectedSymbol(next.watchlist[0]);
+    }
+    const err = await persistPreferencesToCloud(next, isDark);
     void fetchNews(next, true);
     void fetchAllQuotes(next);
+    return err;
   };
 
   const handleRunAnalysis = async () => {
@@ -744,6 +782,7 @@ export default function DashboardPage() {
           isOpen={prefsOpen}
           preferences={preferences}
           geminiConfiguredOnServer={geminiConfiguredOnServer}
+          supabaseConfigured={supabaseConfigured}
           customGeminiKey={customGeminiKey}
           onSaveCustomGeminiKey={handleSaveCustomGeminiKey}
           onClose={() => setPrefsOpen(false)}

@@ -4,13 +4,18 @@ import { DEFAULT_PREFERENCES } from "@/lib/preferences";
 import { getSupabaseAdmin, OWNER_PROFILE_KEY } from "@/lib/supabase";
 import { DashboardPreferences, ThemeMode } from "@/types/dashboard";
 
+const NO_STORE_HEADERS = { "Cache-Control": "no-store, max-age=0" };
+
 export async function GET(request: Request) {
   const denied = checkDashboardPin(request);
   if (denied) return denied;
 
   const supabase = getSupabaseAdmin();
   if (!supabase) {
-    return NextResponse.json({ persistedInCloud: false });
+    return NextResponse.json(
+      { persistedInCloud: false },
+      { headers: NO_STORE_HEADERS }
+    );
   }
 
   try {
@@ -29,11 +34,14 @@ export async function GET(request: Request) {
     }
 
     if (!data) {
-      return NextResponse.json({
-        persistedInCloud: true,
-        preferences: null,
-        theme: null,
-      });
+      return NextResponse.json(
+        {
+          persistedInCloud: true,
+          preferences: null,
+          theme: null,
+        },
+        { headers: NO_STORE_HEADERS }
+      );
     }
 
     const mergedPrefs: DashboardPreferences = {
@@ -41,12 +49,15 @@ export async function GET(request: Request) {
       ...(data.preferences as Partial<DashboardPreferences>),
     };
 
-    return NextResponse.json({
-      persistedInCloud: true,
-      preferences: mergedPrefs,
-      theme: (data.theme === "dark" ? "dark" : "light") as ThemeMode,
-      updatedAt: data.updated_at,
-    });
+    return NextResponse.json(
+      {
+        persistedInCloud: true,
+        preferences: mergedPrefs,
+        theme: (data.theme === "dark" ? "dark" : "light") as ThemeMode,
+        updatedAt: data.updated_at,
+      },
+      { headers: NO_STORE_HEADERS }
+    );
   } catch (err) {
     console.error("Preferences GET error:", err);
     return NextResponse.json(
