@@ -34,8 +34,9 @@ function safeParseJson<T>(text: string | undefined): T | null {
 
 const GEMINI_MODEL_FALLBACKS = [
   "gemini-3.5-flash",
-  "gemini-2.5-flash-lite",
-  "gemini-2.0-flash",
+  "gemini-3.5-flash-lite",
+  "gemini-3.6-flash",
+  "gemini-3.1-flash-lite",
 ];
 
 async function generateJsonWithFallback(
@@ -57,12 +58,15 @@ async function generateJsonWithFallback(
     } catch (err) {
       lastError = err;
       const msg = err instanceof Error ? err.message : String(err);
-      const isTransient =
+      const shouldFallback =
         msg.includes("503") ||
         msg.includes("UNAVAILABLE") ||
         msg.includes("429") ||
-        msg.includes("overloaded");
-      if (!isTransient) throw err;
+        msg.includes("overloaded") ||
+        msg.includes("404") ||
+        msg.includes("NOT_FOUND") ||
+        msg.includes("no longer available");
+      if (!shouldFallback) throw err;
     }
   }
   throw lastError;
