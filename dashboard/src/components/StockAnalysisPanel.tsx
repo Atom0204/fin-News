@@ -179,14 +179,14 @@ export function StockAnalysisPanel({
               label: "Day Range",
               value:
                 quote.dayLow && quote.dayHigh
-                  ? `${formatNumber(quote.dayLow, 1)}–${formatNumber(quote.dayHigh, 1)}`
+                  ? `${formatNumber(quote.dayLow, 1)} – ${formatNumber(quote.dayHigh, 1)}`
                   : "—",
             },
             {
               label: "52W Range",
               value:
                 quote.fiftyTwoWeekLow && quote.fiftyTwoWeekHigh
-                  ? `${formatNumber(quote.fiftyTwoWeekLow, 1)}–${formatNumber(quote.fiftyTwoWeekHigh, 1)}`
+                  ? `${formatNumber(quote.fiftyTwoWeekLow, 1)} – ${formatNumber(quote.fiftyTwoWeekHigh, 1)}`
                   : "—",
             },
             {
@@ -207,7 +207,7 @@ export function StockAnalysisPanel({
               <div className="text-[10px] font-medium uppercase tracking-wider text-slate">
                 {metric.label}
               </div>
-              <div className="mt-0.5 truncate font-mono text-xs font-semibold tabular-nums text-ink">
+              <div className="mt-0.5 break-words font-mono text-[11px] font-semibold leading-snug tabular-nums text-ink sm:text-xs">
                 {metric.value}
               </div>
             </div>

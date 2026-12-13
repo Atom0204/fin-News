@@ -18,9 +18,97 @@ const BROWSER_HEADERS = {
 };
 
 const QUOTE_CACHE_TTL_MS = 20 * 1000;
+const FUNDAMENTALS_CACHE_TTL_MS = 30 * 60 * 1000;
 const CRUMB_COOLDOWN_MS = 10 * 60 * 1000;
 const quoteCache = new Map<string, { quote: StockQuote; expiresAt: number }>();
+const indianFundamentalsCache = new Map<
+  string,
+  {
+    marketCap: number | null;
+    trailingPE: number | null;
+    dividendYield: number | null;
+    expiresAt: number;
+  }
+>();
 let crumbBlockedUntil = 0;
+
+function parseIndianNumber(raw: string | undefined): number | null {
+  if (!raw) return null;
+  const cleaned = raw.replace(/[^\d.-]/g, "");
+  if (!cleaned) return null;
+  const num = Number(cleaned);
+  return Number.isFinite(num) ? num : null;
+}
+
+async function fetchIndianFundamentals(symbol: string): Promise<{
+  marketCap: number | null;
+  trailingPE: number | null;
+  dividendYield: number | null;
+} | null> {
+  if (!symbol.endsWith(".NS") && !symbol.endsWith(".BO")) return null;
+
+  const cached = indianFundamentalsCache.get(symbol);
+  if (cached && cached.expiresAt > Date.now()) {
+    return {
+      marketCap: cached.marketCap,
+      trailingPE: cached.trailingPE,
+      dividendYield: cached.dividendYield,
+    };
+  }
+
+  const ticker = symbol.replace(/\.(NS|BO)$/i, "");
+  const urls = [
+    `https://www.screener.in/company/${encodeURIComponent(ticker)}/consolidated/`,
+    `https://www.screener.in/company/${encodeURIComponent(ticker)}/`,
+  ];
+
+  for (const url of urls) {
+    try {
+      const res = await fetch(url, {
+        headers: BROWSER_HEADERS,
+        cache: "no-store",
+        signal: AbortSignal.timeout(5500),
+      });
+      if (!res.ok) continue;
+      const html = await res.text();
+      const ulMatch = html.match(/<ul id="top-ratios"[\s\S]*?<\/ul>/);
+      if (!ulMatch) continue;
+
+      const ratios = new Map<string, string>();
+      const liRegex =
+        /<li[^>]*>[\s\S]*?<span class="name">\s*([^<]+?)\s*<\/span>[\s\S]*?<span class="nowrap value">([\s\S]*?)<\/span>[\s\S]*?<\/li>/g;
+      let match: RegExpExecArray | null;
+      while ((match = liRegex.exec(ulMatch[0])) !== null) {
+        const name = match[1].trim();
+        const val = match[2].replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+        ratios.set(name, val);
+      }
+
+      const capCrores = parseIndianNumber(ratios.get("Market Cap"));
+      const pe = parseIndianNumber(ratios.get("Stock P/E"));
+      const divYield = parseIndianNumber(ratios.get("Dividend Yield"));
+
+      if (capCrores === null && pe === null && divYield === null) {
+        continue;
+      }
+
+      const result = {
+        marketCap: capCrores !== null ? capCrores * 1e7 : null,
+        trailingPE: pe,
+        dividendYield: divYield,
+      };
+      indianFundamentalsCache.set(symbol, {
+        ...result,
+        expiresAt: Date.now() + FUNDAMENTALS_CACHE_TTL_MS,
+      });
+      return result;
+    } catch {
+      // Try standalone route next
+    }
+  }
+
+  return null;
+}
 
 function markCrumbBlockedIfNeeded(err: unknown) {
   const msg = err instanceof Error ? err.message : String(err);
@@ -427,6 +515,31 @@ export async function getStockDetail(
 
   if (!quote || quote.price <= 0) {
     throw new Error(`Could not load market data for ${normalized}.`);
+  }
+
+  // Enrich Indian NSE/BSE stocks with fundamentals when Yahoo's quote endpoint is rate-limited
+  if (
+    (normalized.endsWith(".NS") || normalized.endsWith(".BO")) &&
+    (quote.marketCap === null ||
+      quote.trailingPE === null ||
+      quote.dividendYield === null)
+  ) {
+    const extra = await fetchIndianFundamentals(normalized);
+    if (extra) {
+      const trailingPE = quote.trailingPE ?? extra.trailingPE;
+      const eps =
+        quote.eps ??
+        (trailingPE !== null && trailingPE > 0
+          ? Number((quote.price / trailingPE).toFixed(2))
+          : null);
+      quote = {
+        ...quote,
+        marketCap: quote.marketCap ?? extra.marketCap,
+        trailingPE,
+        dividendYield: quote.dividendYield ?? extra.dividendYield,
+        eps,
+      };
+    }
   }
 
   // For 1D view, keep only the latest trading session's intraday bars
