@@ -117,7 +117,7 @@ export function TopNav({
           </div>
           <div>
             <h1 className="font-serif text-xl font-semibold tracking-tight text-header-fg">
-              Aurelia Ledger
+              Kashy's Ledger
             </h1>
             <p className="hidden text-xs text-header-fg/70 sm:block">
               Financial Intelligence, Live Equities &amp; Research Briefs
@@ -202,11 +202,10 @@ export function TopNav({
                               title={
                                 inWatchlist ? "Already in Watchlist" : "Add to Watchlist"
                               }
-                              className={`rounded-md border p-1.5 transition-colors ${
-                                inWatchlist
+                              className={`rounded-md border p-1.5 transition-colors ${inWatchlist
                                   ? "border-accent bg-accent-soft text-accent-soft-fg"
                                   : "border-sand bg-surface text-slate hover:border-ink hover:text-ink"
-                              }`}
+                                }`}
                             >
                               {inWatchlist ? (
                                 <Check className="h-3.5 w-3.5" />
