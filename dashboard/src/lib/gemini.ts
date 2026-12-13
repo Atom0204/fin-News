@@ -33,7 +33,7 @@ function safeParseJson<T>(text: string | undefined): T | null {
 }
 
 const GEMINI_MODEL_FALLBACKS = [
-  "gemini-2.5-flash",
+  "gemini-3.5-flash",
   "gemini-2.5-flash-lite",
   "gemini-2.0-flash",
 ];
@@ -132,14 +132,14 @@ Rules:
 
 Candidates:
 ${JSON.stringify(
-  candidatePool.map((a) => ({
-    id: a.id,
-    title: a.title,
-    source: a.source,
-    region: a.region,
-    snippet: a.snippet,
-  }))
-)}`;
+    candidatePool.map((a) => ({
+      id: a.id,
+      title: a.title,
+      source: a.source,
+      region: a.region,
+      snippet: a.snippet,
+    }))
+  )}`;
 
   try {
     const response = await generateJsonWithFallback(ai, prompt, 0);
@@ -237,11 +237,10 @@ Live Market Snapshot:
 - Dividend Yield: ${quote.dividendYield !== null ? `${quote.dividendYield.toFixed(2)}%` : "N/A"}
 
 Recent Headlines:
-${
-  companyNews.length > 0
-    ? companyNews.map((n) => `- ${n.title} (${n.publisher})`).join("\n")
-    : "- No recent company-specific headlines available."
-}
+${companyNews.length > 0
+      ? companyNews.map((n) => `- ${n.title} (${n.publisher})`).join("\n")
+      : "- No recent company-specific headlines available."
+    }
 
 Return ONLY valid JSON matching this exact structure:
 {
