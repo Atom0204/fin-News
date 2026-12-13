@@ -44,6 +44,6 @@ A matte, high-contrast investment intelligence dashboard built with **Next.js 16
 4. Deploy.
 
 ### Option 2: Render
-1. Create a **Blueprint** (using the root [`render.yaml`](../render.yaml)) or a **Web Service** with Root Directory set to `dashboard`.
+1. Create a **Web Service** in Render connected to your GitHub repo with **Root Directory** set to `dashboard`.
 2. Build Command: `npm install && npm run build` | Start Command: `npm run start`.
 3. Add the environment variables above in Render's **Environment** tab.

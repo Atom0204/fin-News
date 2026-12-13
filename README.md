@@ -15,7 +15,6 @@ Personal financial intelligence, live equity rates, AI stock analysis, and cloud
 │   ├── supabase/schema.sql    # One-time PostgreSQL + Storage bucket setup
 │   ├── .env.example           # Environment variable template
 │   └── README.md              # App setup & deployment guide
-└── render.yaml                # Render deployment blueprint
 ```
 
 ## Key Features
