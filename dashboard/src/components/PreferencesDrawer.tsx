@@ -338,27 +338,23 @@ export function PreferencesDrawer({
               </select>
             </div>
 
-            <div>
-              <label className="mb-1 block text-xs font-medium text-ink">
-                Google Gemini API Key{" "}
-                <span className="font-normal text-slate">
-                  {geminiConfiguredOnServer
-                    ? "(Active on server via .env.local)"
-                    : "(Session fallback if .env.local is empty)"}
-                </span>
-              </label>
-              <input
-                type="password"
-                value={keyDraft}
-                onChange={(e) => setKeyDraft(e.target.value)}
-                placeholder={
-                  geminiConfiguredOnServer
-                    ? "Using server GEMINI_API_KEY"
-                    : "AIzaSy..."
-                }
-                className="w-full rounded-lg border border-sand bg-surface px-3 py-1.5 font-mono text-xs text-ink placeholder:text-slate/70 focus:border-accent focus:outline-none"
-              />
-            </div>
+            {!geminiConfiguredOnServer && (
+              <div>
+                <label className="mb-1 block text-xs font-medium text-ink">
+                  Google Gemini API Key{" "}
+                  <span className="font-normal text-slate">
+                    (Session fallback if .env.local is empty)
+                  </span>
+                </label>
+                <input
+                  type="password"
+                  value={keyDraft}
+                  onChange={(e) => setKeyDraft(e.target.value)}
+                  placeholder="AIzaSy..."
+                  className="w-full rounded-lg border border-sand bg-surface px-3 py-1.5 font-mono text-xs text-ink placeholder:text-slate/70 focus:border-accent focus:outline-none"
+                />
+              </div>
+            )}
 
             <div>
               <label className="mb-1 block text-xs font-medium text-ink">
