@@ -83,9 +83,17 @@ export function NotesPanel({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState("");
   const [editContent, setEditContent] = useState("");
+  const [editTagsInput, setEditTagsInput] = useState("");
+  const [editLinks, setEditLinks] = useState<NoteLink[]>([]);
+  const [editLinkUrlInput, setEditLinkUrlInput] = useState("");
+  const [editLinkLabelInput, setEditLinkLabelInput] = useState("");
+  const [editImages, setEditImages] = useState<PendingImage[]>([]);
+  const [isUploadingEditImage, setIsUploadingEditImage] = useState(false);
+  const [isSavingEdit, setIsSavingEdit] = useState(false);
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const editFileInputRef = useRef<HTMLInputElement>(null);
 
   const loadLocalNotes = (): NoteItem[] => {
     try {
@@ -137,51 +145,80 @@ export function NotesPanel({
     return () => clearTimeout(id);
   }, [fetchNotes]);
 
-  const uploadImageFile = async (file: File) => {
+  const uploadSingleFile = async (file: File): Promise<PendingImage | null> => {
     if (!file.type.startsWith("image/")) {
       setError("Only image files can be attached.");
-      return;
+      return null;
     }
     if (file.size > 5 * 1024 * 1024) {
       setError("Image must be 5 MB or smaller.");
-      return;
+      return null;
     }
 
+    if (!supabaseConfigured) {
+      const dataUrl = await fileToDataUrl(file);
+      return { path: dataUrl, previewUrl: dataUrl };
+    }
+
+    const form = new FormData();
+    form.append("file", file);
+    const res = await apiFetch("/api/notes/upload", {
+      method: "POST",
+      body: form,
+    });
+    const data = (await res.json()) as {
+      path?: string;
+      signedUrl?: string;
+      error?: string;
+    };
+    if (!res.ok || !data.path || !data.signedUrl) {
+      setError(data.error ?? "Failed to upload image.");
+      return null;
+    }
+    return { path: data.path, previewUrl: data.signedUrl };
+  };
+
+  const uploadImageFile = async (file: File) => {
     setIsUploadingImage(true);
     setError(null);
     try {
-      if (!supabaseConfigured) {
-        const dataUrl = await fileToDataUrl(file);
-        setPendingImages((prev) => [
-          ...prev,
-          { path: dataUrl, previewUrl: dataUrl },
-        ]);
-        return;
+      const uploaded = await uploadSingleFile(file);
+      if (uploaded) {
+        setPendingImages((prev) => [...prev, uploaded]);
       }
-
-      const form = new FormData();
-      form.append("file", file);
-      const res = await apiFetch("/api/notes/upload", {
-        method: "POST",
-        body: form,
-      });
-      const data = (await res.json()) as {
-        path?: string;
-        signedUrl?: string;
-        error?: string;
-      };
-      if (!res.ok || !data.path || !data.signedUrl) {
-        setError(data.error ?? "Failed to upload image.");
-        return;
-      }
-      setPendingImages((prev) => [
-        ...prev,
-        { path: data.path!, previewUrl: data.signedUrl! },
-      ]);
     } catch {
       setError("Image upload failed.");
     } finally {
       setIsUploadingImage(false);
+    }
+  };
+
+  const uploadEditImageFile = async (file: File) => {
+    setIsUploadingEditImage(true);
+    setError(null);
+    try {
+      const uploaded = await uploadSingleFile(file);
+      if (uploaded) {
+        setEditImages((prev) => [...prev, uploaded]);
+      }
+    } catch {
+      setError("Image upload failed.");
+    } finally {
+      setIsUploadingEditImage(false);
+    }
+  };
+
+  const handleEditPaste = async (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const items = Array.from(e.clipboardData?.items ?? []);
+    const imageItems = items.filter((item) => item.type.startsWith("image/"));
+    if (imageItems.length === 0) return;
+
+    e.preventDefault();
+    for (const item of imageItems) {
+      const file = item.getAsFile();
+      if (file) {
+        await uploadEditImageFile(file);
+      }
     }
   };
 
@@ -325,8 +362,75 @@ export function NotesPanel({
     }
   };
 
+  const startEditingNote = (note: NoteItem) => {
+    setEditingId(note.id);
+    setEditTitle(note.title);
+    setEditContent(note.content);
+    setEditTagsInput(note.tags.join(", "));
+    setEditLinks(note.links.map((l) => ({ ...l })));
+    setEditLinkUrlInput("");
+    setEditLinkLabelInput("");
+    setEditImages(
+      note.imagePaths.map((path, idx) => ({
+        path,
+        previewUrl: note.imageUrls[idx] ?? path,
+      }))
+    );
+  };
+
+  const handleAddEditLink = () => {
+    const raw = editLinkUrlInput.trim();
+    if (!raw) return;
+    const normalized = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+    if (editLinks.some((l) => l.url === normalized)) {
+      setEditLinkUrlInput("");
+      setEditLinkLabelInput("");
+      return;
+    }
+    setEditLinks((prev) => [
+      ...prev,
+      { url: normalized, label: editLinkLabelInput.trim() || undefined },
+    ]);
+    setEditLinkUrlInput("");
+    setEditLinkLabelInput("");
+  };
+
   const handleSaveEdit = async (note: NoteItem) => {
-    const nextLinks = extractUrlsFromText(editContent, note.links);
+    const pendingEditLink = editLinkUrlInput.trim();
+    const finalLinks = [...editLinks];
+    if (pendingEditLink) {
+      const normalized = /^https?:\/\//i.test(pendingEditLink)
+        ? pendingEditLink
+        : `https://${pendingEditLink}`;
+      if (!finalLinks.some((l) => l.url === normalized)) {
+        finalLinks.push({
+          url: normalized,
+          label: editLinkLabelInput.trim() || undefined,
+        });
+      }
+    }
+
+    // Also pick up any brand-new URLs added to editContent that weren't previously on the note
+    const oldLinkSet = new Set(note.links.map((l) => l.url));
+    const newlyExtracted = extractUrlsFromText(editContent, []).filter(
+      (l) => !oldLinkSet.has(l.url)
+    );
+    for (const extra of newlyExtracted) {
+      if (!finalLinks.some((l) => l.url === extra.url)) {
+        finalLinks.push(extra);
+      }
+    }
+
+    const parsedTags = editTagsInput
+      .split(",")
+      .map((t) => t.trim())
+      .filter(Boolean)
+      .slice(0, 8);
+    const nextPaths = editImages.map((img) => img.path);
+    const nextUrls = editImages.map((img) => img.previewUrl);
+
+    setIsSavingEdit(true);
+    setError(null);
     if (!supabaseConfigured) {
       const next = notes.map((n) =>
         n.id === note.id
@@ -334,7 +438,10 @@ export function NotesPanel({
               ...n,
               title: editTitle.trim(),
               content: editContent.trim(),
-              links: nextLinks,
+              links: finalLinks,
+              imagePaths: nextPaths,
+              imageUrls: nextUrls,
+              tags: parsedTags,
               updatedAt: new Date().toISOString(),
             }
           : n
@@ -342,6 +449,7 @@ export function NotesPanel({
       setNotes(next);
       saveLocalNotes(next);
       setEditingId(null);
+      setIsSavingEdit(false);
       return;
     }
 
@@ -353,7 +461,9 @@ export function NotesPanel({
           id: note.id,
           title: editTitle.trim(),
           content: editContent.trim(),
-          links: nextLinks,
+          links: finalLinks,
+          imagePaths: nextPaths,
+          tags: parsedTags,
         }),
       });
       if (res.ok) {
@@ -362,9 +472,14 @@ export function NotesPanel({
           prev.map((n) => (n.id === note.id ? data.note : n))
         );
         setEditingId(null);
+      } else {
+        const data = await res.json().catch(() => ({}));
+        setError(data.error ?? "Failed to update note.");
       }
     } catch {
       setError("Failed to update note.");
+    } finally {
+      setIsSavingEdit(false);
     }
   };
 
@@ -671,14 +786,20 @@ export function NotesPanel({
                         <button
                           type="button"
                           onClick={() => void handleSaveEdit(note)}
+                          disabled={isSavingEdit || isUploadingEditImage}
                           title="Save changes"
-                          className="rounded-md bg-accent p-1.5 text-accent-fg hover:bg-accent-hover"
+                          className="rounded-md bg-accent p-1.5 text-accent-fg hover:bg-accent-hover disabled:opacity-60"
                         >
-                          <Check className="h-3.5 w-3.5" />
+                          {isSavingEdit ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Check className="h-3.5 w-3.5" />
+                          )}
                         </button>
                         <button
                           type="button"
                           onClick={() => setEditingId(null)}
+                          disabled={isSavingEdit}
                           title="Cancel"
                           className="rounded-md border border-sand p-1.5 text-slate hover:text-ink"
                         >
@@ -701,11 +822,7 @@ export function NotesPanel({
                         </button>
                         <button
                           type="button"
-                          onClick={() => {
-                            setEditingId(note.id);
-                            setEditTitle(note.title);
-                            setEditContent(note.content);
-                          }}
+                          onClick={() => startEditingNote(note)}
                           title="Edit note"
                           className="rounded-md p-1.5 text-slate transition-colors hover:bg-muted hover:text-ink"
                         >
@@ -725,74 +842,201 @@ export function NotesPanel({
                 </div>
 
                 {isEditing ? (
-                  <textarea
-                    value={editContent}
-                    onChange={(e) => setEditContent(e.target.value)}
-                    rows={3}
-                    className="w-full rounded-lg border border-sand bg-canvas px-2.5 py-1.5 text-sm text-ink focus:border-accent focus:outline-none"
-                  />
-                ) : (
-                  note.content && (
-                    <p className="whitespace-pre-wrap text-sm leading-relaxed text-ink">
-                      {note.content}
-                    </p>
-                  )
-                )}
+                  <div className="space-y-3">
+                    <textarea
+                      value={editContent}
+                      onChange={(e) => setEditContent(e.target.value)}
+                      onPaste={handleEditPaste}
+                      rows={3}
+                      placeholder="Edit note or press Ctrl+V to paste a screenshot..."
+                      className="w-full rounded-lg border border-sand bg-canvas px-2.5 py-1.5 text-sm text-ink focus:border-accent focus:outline-none"
+                    />
 
-                {/* Attached Images */}
-                {note.imageUrls.length > 0 && (
-                  <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
-                    {note.imageUrls.map((url, idx) => (
+                    {/* Edit Images */}
+                    {editImages.length > 0 && (
+                      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                        {editImages.map((img) => (
+                          <div
+                            key={img.path}
+                            className="relative aspect-video overflow-hidden rounded-xl border border-sand bg-canvas"
+                          >
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={img.previewUrl}
+                              alt="Editable attachment"
+                              className="h-full w-full object-cover"
+                            />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setEditImages((prev) =>
+                                  prev.filter((item) => item.path !== img.path)
+                                )
+                              }
+                              title="Remove image"
+                              className="absolute right-1.5 top-1.5 rounded-full bg-header/90 p-1 text-white hover:bg-loss"
+                            >
+                              <X className="h-3 w-3" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Edit Links */}
+                    {editLinks.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {editLinks.map((link) => (
+                          <span
+                            key={link.url}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-sand bg-muted/70 px-2.5 py-1 text-xs text-ink"
+                          >
+                            <Link2 className="h-3 w-3 text-accent-text" />
+                            <span className="max-w-[200px] truncate">
+                              {link.label || link.url.replace(/^https?:\/\//i, "")}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setEditLinks((prev) =>
+                                  prev.filter((l) => l.url !== link.url)
+                                )
+                              }
+                              title="Remove link"
+                              className="text-slate hover:text-loss"
+                            >
+                              <X className="h-3 w-3" />
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Add Link & Image + Tags inside Edit Mode */}
+                    <div className="flex flex-col gap-2 rounded-xl border border-sand bg-canvas/70 p-2.5 sm:flex-row sm:items-center">
+                      <input
+                        type="url"
+                        value={editLinkUrlInput}
+                        onChange={(e) => setEditLinkUrlInput(e.target.value)}
+                        placeholder="Add link URL (https://...)"
+                        className="flex-1 rounded-lg border border-sand bg-surface px-2.5 py-1 text-xs text-ink focus:border-accent focus:outline-none"
+                      />
+                      <input
+                        type="text"
+                        value={editLinkLabelInput}
+                        onChange={(e) => setEditLinkLabelInput(e.target.value)}
+                        placeholder="Label (optional)"
+                        className="sm:w-32 rounded-lg border border-sand bg-surface px-2.5 py-1 text-xs text-ink focus:border-accent focus:outline-none"
+                      />
                       <button
-                        key={idx}
                         type="button"
-                        onClick={() => setLightboxUrl(url)}
-                        className="group relative aspect-video overflow-hidden rounded-xl border border-sand bg-canvas"
+                        onClick={handleAddEditLink}
+                        className="inline-flex items-center justify-center gap-1 rounded-lg border border-sand bg-surface px-2.5 py-1 text-xs font-medium text-ink hover:border-accent"
                       >
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={url}
-                          alt={`Note attachment ${idx + 1}`}
-                          className="h-full w-full object-cover transition-transform group-hover:scale-[1.03]"
-                        />
+                        <Plus className="h-3 w-3 text-accent-text" />
+                        <span>Link</span>
                       </button>
-                    ))}
-                  </div>
-                )}
+                    </div>
 
-                {/* Clickable Links */}
-                {note.links.length > 0 && (
-                  <div className="mt-2.5 flex flex-wrap gap-1.5">
-                    {note.links.map((link) => (
-                      <a
-                        key={link.url}
-                        href={link.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-sand bg-muted/70 px-2.5 py-1 text-xs font-medium text-accent-text transition-colors hover:border-accent hover:bg-accent-soft"
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        ref={editFileInputRef}
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp,image/gif"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) void uploadEditImageFile(file);
+                          e.target.value = "";
+                        }}
+                        className="hidden"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => editFileInputRef.current?.click()}
+                        disabled={isUploadingEditImage}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-sand bg-surface px-2.5 py-1.5 text-xs font-medium text-ink hover:border-slate disabled:opacity-60"
                       >
-                        <Link2 className="h-3 w-3 shrink-0" />
-                        <span className="max-w-[240px] truncate">
-                          {link.label || link.url.replace(/^https?:\/\//i, "")}
-                        </span>
-                        <ExternalLink className="h-3 w-3 shrink-0 opacity-70" />
-                      </a>
-                    ))}
-                  </div>
-                )}
+                        {isUploadingEditImage ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin text-accent-text" />
+                        ) : (
+                          <ImagePlus className="h-3.5 w-3.5 text-accent-text" />
+                        )}
+                        <span>{isUploadingEditImage ? "Uploading..." : "Add Image"}</span>
+                      </button>
 
-                {/* Tags */}
-                {note.tags.length > 0 && (
-                  <div className="mt-2 flex flex-wrap gap-1">
-                    {note.tags.map((tag) => (
-                      <span
-                        key={tag}
-                        className="rounded border border-sand bg-canvas px-2 py-0.5 font-mono text-[10px] text-slate"
-                      >
-                        #{tag}
-                      </span>
-                    ))}
+                      <input
+                        type="text"
+                        value={editTagsInput}
+                        onChange={(e) => setEditTagsInput(e.target.value)}
+                        placeholder="Tags (comma-separated)"
+                        className="flex-1 rounded-lg border border-sand bg-surface px-2.5 py-1.5 text-xs text-ink placeholder:text-slate/70 focus:border-accent focus:outline-none"
+                      />
+                    </div>
                   </div>
+                ) : (
+                  <>
+                    {note.content && (
+                      <p className="whitespace-pre-wrap text-sm leading-relaxed text-ink">
+                        {note.content}
+                      </p>
+                    )}
+
+                    {/* Attached Images */}
+                    {note.imageUrls.length > 0 && (
+                      <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                        {note.imageUrls.map((url, idx) => (
+                          <button
+                            key={idx}
+                            type="button"
+                            onClick={() => setLightboxUrl(url)}
+                            className="group relative aspect-video overflow-hidden rounded-xl border border-sand bg-canvas"
+                          >
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={url}
+                              alt={`Note attachment ${idx + 1}`}
+                              className="h-full w-full object-cover transition-transform group-hover:scale-[1.03]"
+                            />
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Clickable Links */}
+                    {note.links.length > 0 && (
+                      <div className="mt-2.5 flex flex-wrap gap-1.5">
+                        {note.links.map((link) => (
+                          <a
+                            key={link.url}
+                            href={link.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-sand bg-muted/70 px-2.5 py-1 text-xs font-medium text-accent-text transition-colors hover:border-accent hover:bg-accent-soft"
+                          >
+                            <Link2 className="h-3 w-3 shrink-0" />
+                            <span className="max-w-[240px] truncate">
+                              {link.label || link.url.replace(/^https?:\/\//i, "")}
+                            </span>
+                            <ExternalLink className="h-3 w-3 shrink-0 opacity-70" />
+                          </a>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Tags */}
+                    {note.tags.length > 0 && (
+                      <div className="mt-2 flex flex-wrap gap-1">
+                        {note.tags.map((tag) => (
+                          <span
+                            key={tag}
+                            className="rounded border border-sand bg-canvas px-2 py-0.5 font-mono text-[10px] text-slate"
+                          >
+                            #{tag}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </>
                 )}
               </article>
             );

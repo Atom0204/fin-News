@@ -221,18 +221,32 @@ function getChartParams(range: ChartRange): {
 
 function formatPointLabel(date: Date, range: ChartRange): string {
   if (range === "1D" || range === "5D") {
-    return date.toLocaleString("en-US", {
-      month: "short",
-      day: "numeric",
-      hour: "numeric",
-      minute: "2-digit",
-    });
+    return (
+      date.toLocaleString("en-IN", {
+        timeZone: "Asia/Kolkata",
+        month: "short",
+        day: "numeric",
+        hour: "numeric",
+        minute: "2-digit",
+        hour12: true,
+      }) + " IST"
+    );
   }
-  return date.toLocaleDateString("en-US", {
+  return date.toLocaleDateString("en-IN", {
+    timeZone: "Asia/Kolkata",
     month: "short",
     day: "numeric",
     year: range === "5Y" ? "2-digit" : undefined,
   });
+}
+
+function getIstDateKey(isoTime: string): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date(isoTime));
 }
 
 interface YahooV8ChartPayload {
@@ -542,10 +556,10 @@ export async function getStockDetail(
     }
   }
 
-  // For 1D view, keep only the latest trading session's intraday bars
+  // For 1D view, keep only the latest trading session's intraday bars in IST
   if (range === "1D" && points.length > 0) {
-    const latestDay = points[points.length - 1].time.slice(0, 10);
-    const sameDay = points.filter((p) => p.time.startsWith(latestDay));
+    const latestDay = getIstDateKey(points[points.length - 1].time);
+    const sameDay = points.filter((p) => getIstDateKey(p.time) === latestDay);
     if (sameDay.length >= 4) {
       points = sameDay;
     }

@@ -1,6 +1,6 @@
 "use client";
 
-import { RefreshCw, X, ArrowUpRight, ArrowDownRight } from "lucide-react";
+import { RefreshCw, ArrowUpRight, ArrowDownRight } from "lucide-react";
 import { QuoteRefreshInterval, StockQuote } from "@/types/dashboard";
 import { formatCurrency, formatRelativeTime } from "@/lib/format";
 
@@ -12,7 +12,6 @@ interface WatchlistPanelProps {
   lastUpdated: string | null;
   refreshSeconds: QuoteRefreshInterval;
   onSelectSymbol: (symbol: string) => void;
-  onRemoveSymbol: (symbol: string) => void;
   onRefreshQuotes: () => void;
 }
 
@@ -24,7 +23,6 @@ export function WatchlistPanel({
   lastUpdated,
   refreshSeconds,
   onSelectSymbol,
-  onRemoveSymbol,
   onRefreshQuotes,
 }: WatchlistPanelProps) {
   const quoteBySymbol = new Map(quotes.map((q) => [q.symbol.toUpperCase(), q]));
@@ -65,29 +63,27 @@ export function WatchlistPanel({
 
       {watchlist.length === 0 ? (
         <div className="px-5 py-8 text-center text-xs text-slate">
-          Your watchlist is empty. Search for a stock above to add it.
+          Your watchlist is empty. Open Preferences or search above to add stocks.
         </div>
       ) : (
-        <div className="grid grid-cols-1 divide-y divide-sand sm:grid-cols-2 sm:divide-y-0 sm:gap-px sm:bg-sand">
+        <div className="grid grid-cols-1 bg-surface sm:grid-cols-2">
           {watchlist.map((sym) => {
             const q = quoteBySymbol.get(sym.toUpperCase());
             const isSelected = sym.toUpperCase() === selectedSymbol.toUpperCase();
             const isPositive = (q?.change ?? 0) >= 0;
 
             return (
-              <div
+              <button
                 key={sym}
-                className={`group relative flex items-center justify-between px-4 py-3 transition-colors ${
+                type="button"
+                onClick={() => onSelectSymbol(sym)}
+                className={`flex items-center justify-between border-b border-sand px-4 py-3 text-left transition-colors sm:odd:border-r ${
                   isSelected
                     ? "bg-accent-soft border-l-3 border-l-accent"
                     : "bg-surface hover:bg-muted/50"
                 }`}
               >
-                <button
-                  type="button"
-                  onClick={() => onSelectSymbol(sym)}
-                  className="flex min-w-0 flex-1 flex-col pr-6 text-left"
-                >
+                <div className="flex min-w-0 flex-1 flex-col pr-3">
                   <div className="flex items-center gap-1.5">
                     <span className="font-mono text-sm font-semibold text-ink">
                       {sym}
@@ -99,13 +95,9 @@ export function WatchlistPanel({
                   <span className="truncate text-[11px] text-slate">
                     {q?.name ?? "Loading..."}
                   </span>
-                </button>
+                </div>
 
-                <button
-                  type="button"
-                  onClick={() => onSelectSymbol(sym)}
-                  className="flex flex-col items-end text-right"
-                >
+                <div className="flex shrink-0 flex-col items-end text-right">
                   <span className="font-mono text-sm font-semibold tabular-nums text-ink">
                     {q ? formatCurrency(q.price, q.currency) : "—"}
                   </span>
@@ -126,18 +118,8 @@ export function WatchlistPanel({
                   ) : (
                     <span className="text-[11px] text-slate">—</span>
                   )}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => onRemoveSymbol(sym)}
-                  title={`Remove ${sym}`}
-                  aria-label={`Remove ${sym} from watchlist`}
-                  className="absolute right-1.5 top-1.5 rounded p-1 text-slate opacity-80 transition-opacity hover:bg-muted hover:text-ink lg:p-0.5 lg:opacity-0 lg:group-hover:opacity-100"
-                >
-                  <X className="h-3.5 w-3.5 lg:h-3 lg:w-3" />
-                </button>
-              </div>
+                </div>
+              </button>
             );
           })}
         </div>

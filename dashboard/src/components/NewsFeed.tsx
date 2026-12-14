@@ -8,11 +8,12 @@ import {
   Search,
   AlertCircle,
 } from "lucide-react";
-import { FinancialNewsItem } from "@/types/dashboard";
+import { FinancialNewsItem, InvestmentTopic } from "@/types/dashboard";
 import { formatRelativeTime } from "@/lib/format";
 
 interface NewsFeedProps {
   items: FinancialNewsItem[];
+  preferredTopics: InvestmentTopic[];
   fetchedAt: string | null;
   aiEnhanced: boolean;
   warning?: string;
@@ -25,6 +26,7 @@ interface NewsFeedProps {
 
 export function NewsFeed({
   items,
+  preferredTopics,
   fetchedAt,
   aiEnhanced,
   warning,
@@ -38,15 +40,18 @@ export function NewsFeed({
   const [filterText, setFilterText] = useState<string>("");
 
   const categories = useMemo(() => {
-    const unique = Array.from(new Set(items.map((item) => item.category)));
-    return ["All", ...unique];
-  }, [items]);
+    return ["All", ...preferredTopics];
+  }, [preferredTopics]);
+
+  const activeCategory = categories.includes(selectedCategory)
+    ? selectedCategory
+    : "All";
 
   const filteredItems = useMemo(() => {
     const q = filterText.trim().toLowerCase();
     return items.filter((item) => {
       const catMatch =
-        selectedCategory === "All" || item.category === selectedCategory;
+        activeCategory === "All" || item.category === activeCategory;
       const textMatch =
         !q ||
         item.title.toLowerCase().includes(q) ||
@@ -54,7 +59,7 @@ export function NewsFeed({
         item.source.toLowerCase().includes(q);
       return catMatch && textMatch;
     });
-  }, [items, selectedCategory, filterText]);
+  }, [items, activeCategory, filterText]);
 
   const sentimentBadge = (sentiment: FinancialNewsItem["sentiment"]) => {
     if (sentiment === "Bullish") {
@@ -117,7 +122,7 @@ export function NewsFeed({
               type="button"
               onClick={() => setSelectedCategory(cat)}
               className={`shrink-0 rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
-                selectedCategory === cat
+                activeCategory === cat
                   ? "border-accent bg-accent text-accent-fg"
                   : "border-sand bg-surface text-slate hover:border-slate hover:text-ink"
               }`}

@@ -645,6 +645,7 @@ export default function DashboardPage() {
             >
               <NewsFeed
                 items={newsItems}
+                preferredTopics={preferences.topics}
                 fetchedAt={newsFetchedAt}
                 aiEnhanced={newsAiEnhanced}
                 warning={newsWarning}
@@ -696,7 +697,6 @@ export default function DashboardPage() {
                 lastUpdated={quotesUpdatedAt}
                 refreshSeconds={preferences.quoteRefreshSeconds}
                 onSelectSymbol={handleSelectSymbol}
-                onRemoveSymbol={handleToggleWatchlist}
                 onRefreshQuotes={() => void fetchAllQuotes(preferences)}
               />
             </div>

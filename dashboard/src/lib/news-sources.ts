@@ -185,8 +185,11 @@ export async function fetchRawInvestmentNews(
 
 export function fallbackCategorizeNews(
   articles: RawNewsArticle[],
-  limit: number
+  limit: number,
+  preferredTopics?: string[]
 ): FinancialNewsItem[] {
+  const allowed = preferredTopics && preferredTopics.length > 0 ? preferredTopics : null;
+
   return articles.slice(0, limit).map((a) => {
     const lower = `${a.title} ${a.snippet}`.toLowerCase();
     let category = "Equities";
@@ -204,6 +207,10 @@ export function fallbackCategorizeNews(
       category = "ETFs & Mutual Funds";
     } else if (/bitcoin|crypto|ethereum|btc/.test(lower)) {
       category = "Crypto";
+    }
+
+    if (allowed && !allowed.includes(category)) {
+      category = allowed[0];
     }
 
     let sentiment: "Bullish" | "Bearish" | "Neutral" = "Neutral";

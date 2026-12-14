@@ -102,6 +102,29 @@ export function StockChart({
     }
   };
 
+  const formatIstDisplay = (point: ChartPoint): string => {
+    const d = new Date(point.time);
+    if (Number.isNaN(d.getTime())) return point.label;
+    if (range === "1D" || range === "5D") {
+      return (
+        d.toLocaleString("en-IN", {
+          timeZone: "Asia/Kolkata",
+          month: "short",
+          day: "numeric",
+          hour: "numeric",
+          minute: "2-digit",
+          hour12: true,
+        }) + " IST"
+      );
+    }
+    return d.toLocaleDateString("en-IN", {
+      timeZone: "Asia/Kolkata",
+      month: "short",
+      day: "numeric",
+      year: range === "5Y" ? "2-digit" : undefined,
+    });
+  };
+
   return (
     <div className="rounded-xl border border-sand bg-canvas/70 p-3.5">
       {/* Header row */}
@@ -112,7 +135,9 @@ export function StockChart({
               <span className="font-mono text-sm font-semibold tabular-nums text-ink">
                 {formatCurrency(activePoint.point.close, currency)}
               </span>
-              <span className="text-xs text-slate">{activePoint.point.label}</span>
+              <span className="text-xs text-slate">
+                {formatIstDisplay(activePoint.point)}
+              </span>
             </>
           ) : (
             <span className="text-xs text-slate">Price History</span>

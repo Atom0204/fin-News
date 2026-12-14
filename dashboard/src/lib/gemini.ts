@@ -98,7 +98,7 @@ export async function curateInvestmentNewsWithGemini(
   const ai = getGeminiClient(overrideApiKey);
   if (!ai || !prefs.useAiNewsCuration) {
     return {
-      items: fallbackCategorizeNews(articles, prefs.newsLimit),
+      items: fallbackCategorizeNews(articles, prefs.newsLimit, prefs.topics),
       aiEnhanced: false,
       warning: !ai
         ? "GEMINI_API_KEY is not configured yet. Showing direct RSS feed summaries."
@@ -107,6 +107,7 @@ export async function curateInvestmentNewsWithGemini(
   }
 
   const candidatePool = articles.slice(0, 26);
+  const allowedTopics = prefs.topics.length > 0 ? prefs.topics : ["Equities"];
   const depthInstruction =
     prefs.summaryDepth === "detailed"
       ? "Write a crisp 2-3 sentence summary explaining market impact and context."
@@ -115,13 +116,13 @@ export async function curateInvestmentNewsWithGemini(
   const prompt = `You are a senior institutional investment editor.
 Filter and annotate the following financial news candidates for an investor with these preferences:
 - Markets: ${prefs.markets.join(", ")}
-- Focus Topics: ${prefs.topics.join(", ")}
+- Focus Topics: ${allowedTopics.join(", ")}
 - Watchlist Tickers: ${prefs.watchlist.join(", ")}
 
 Rules:
 1. Select up to ${prefs.newsLimit} most relevant investment/market articles. Prioritize stories affecting equities, macro policy, earnings, rates, or the user's watchlist/topics. Skip fluff or irrelevant lifestyle stories.
 2. ${depthInstruction}
-3. Assign one category from: Equities, Macro & Rates, Tech & AI, Earnings, Banking & Finance, Commodities & Gold, ETFs & Mutual Funds, Crypto.
+3. Assign "category" STRICTLY from the user's Focus Topics: ${allowedTopics.join(", ")}. Pick the closest matching topic from that exact list only.
 4. Assign sentiment strictly from: "Bullish", "Bearish", "Neutral".
 5. Return ONLY a JSON array sorted by relevanceScore (5 = highest, 1 = lowest). Schema per item:
 {
@@ -151,7 +152,7 @@ ${JSON.stringify(
     const parsed = safeParseJson<GeminiCuratedRow[]>(response.text);
     if (!Array.isArray(parsed) || parsed.length === 0) {
       return {
-        items: fallbackCategorizeNews(articles, prefs.newsLimit),
+        items: fallbackCategorizeNews(articles, prefs.newsLimit, prefs.topics),
         aiEnhanced: false,
         warning: "Gemini returned an unexpected format; showing direct feed items.",
       };
@@ -163,6 +164,9 @@ ${JSON.stringify(
     for (const row of parsed) {
       const original = byId.get(row.id);
       if (!original) continue;
+      const mappedCategory = allowedTopics.includes(row.category as (typeof allowedTopics)[number])
+        ? row.category
+        : allowedTopics[0];
       curated.push({
         id: original.id,
         title: original.title,
@@ -170,7 +174,7 @@ ${JSON.stringify(
         url: original.url,
         publishedAt: original.publishedAt,
         region: original.region,
-        category: row.category || "Equities",
+        category: mappedCategory,
         sentiment:
           row.sentiment === "Bullish" || row.sentiment === "Bearish"
             ? row.sentiment
@@ -186,7 +190,7 @@ ${JSON.stringify(
 
     if (curated.length === 0) {
       return {
-        items: fallbackCategorizeNews(articles, prefs.newsLimit),
+        items: fallbackCategorizeNews(articles, prefs.newsLimit, prefs.topics),
         aiEnhanced: false,
       };
     }
@@ -204,7 +208,7 @@ ${JSON.stringify(
   } catch (err) {
     console.error("Gemini news curation error:", err);
     return {
-      items: fallbackCategorizeNews(articles, prefs.newsLimit),
+      items: fallbackCategorizeNews(articles, prefs.newsLimit, prefs.topics),
       aiEnhanced: false,
       warning: "Gemini curation temporarily unavailable; showing direct market feeds.",
     };

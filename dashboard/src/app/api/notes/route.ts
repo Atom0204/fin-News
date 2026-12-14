@@ -218,13 +218,31 @@ export async function PATCH(request: Request) {
       updated_at: new Date().toISOString(),
     };
     if (body.title !== undefined) patch.title = body.title.trim();
-    if (body.content !== undefined) {
-      patch.content = body.content.trim();
-      patch.links = normalizeLinks(body.content, body.links);
-    } else if (body.links !== undefined) {
+    if (body.content !== undefined) patch.content = body.content.trim();
+    if (body.links !== undefined) {
       patch.links = normalizeLinks("", body.links);
+    } else if (body.content !== undefined) {
+      patch.links = normalizeLinks(body.content, []);
     }
-    if (body.imagePaths !== undefined) patch.image_paths = body.imagePaths;
+    if (body.imagePaths !== undefined) {
+      const nextPaths = Array.isArray(body.imagePaths) ? body.imagePaths : [];
+      patch.image_paths = nextPaths;
+
+      const { data: existing } = await supabase
+        .from("notes")
+        .select("image_paths")
+        .eq("id", body.id)
+        .eq("profile_key", OWNER_PROFILE_KEY)
+        .maybeSingle();
+
+      const oldPaths = Array.isArray(existing?.image_paths)
+        ? (existing.image_paths as string[])
+        : [];
+      const removedPaths = oldPaths.filter((p) => !nextPaths.includes(p));
+      if (removedPaths.length > 0) {
+        await supabase.storage.from(NOTES_BUCKET).remove(removedPaths);
+      }
+    }
     if (body.tags !== undefined) {
       patch.tags = body.tags.map((t) => t.trim()).filter(Boolean).slice(0, 8);
     }
