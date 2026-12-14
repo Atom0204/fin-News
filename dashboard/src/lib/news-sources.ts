@@ -69,7 +69,7 @@ const FEED_SOURCES: FeedSource[] = [
 ];
 
 const parser = new Parser({
-  timeout: 6000,
+  timeout: 2500,
   headers: {
     "User-Agent": "KashysLedger/1.0 (+personal-investment-dashboard)",
     "Cache-Control": "no-cache, no-store, must-revalidate",
@@ -118,7 +118,7 @@ export async function fetchRawInvestmentNews(
       Promise.allSettled(
         selectedFeeds.map(async (feed) => {
           const parsed = await parser.parseURL(feed.url);
-          return (parsed.items ?? []).slice(0, 10).map((item) => {
+          return (parsed.items ?? []).slice(0, 6).map((item) => {
             const title = stripHtml(item.title) || "Market Update";
             const snippet = stripHtml(item.contentSnippet || item.content || "");
             const pubDate = item.isoDate || item.pubDate;
@@ -133,7 +133,7 @@ export async function fetchRawInvestmentNews(
               source: feed.name,
               url: item.link || "#",
               publishedAt: safeDate,
-              snippet: snippet.slice(0, 320),
+              snippet: snippet.slice(0, 140),
               region: feed.region,
             } satisfies RawNewsArticle;
           });

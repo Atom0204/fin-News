@@ -30,6 +30,18 @@ const LOCAL_LOCK_PIN_KEY = "aurelia_local_lock_pin";
 const LOCAL_LOCKED_STATE_KEY = "aurelia_local_locked";
 const GEMINI_SESSION_KEY = "aurelia_gemini_key";
 const THEME_STORAGE_KEY = "aurelia_theme";
+const NEWS_CACHE_KEY = "aurelia_news_cache_v1";
+
+function getNewsCacheKey(prefs: DashboardPreferences): string {
+  return JSON.stringify({
+    markets: prefs.markets,
+    topics: prefs.topics,
+    watchlist: prefs.watchlist,
+    newsLimit: prefs.newsLimit,
+    summaryDepth: prefs.summaryDepth,
+    useAiNewsCuration: prefs.useAiNewsCuration,
+  });
+}
 
 export default function DashboardPage() {
   const [preferences, setPreferences] =
@@ -273,11 +285,40 @@ export default function DashboardPage() {
     [apiFetch, pinRequired]
   );
 
-  // Fetch Financial News
+  // Fetch Financial News (hydrates from localStorage immediately on initial load)
   const fetchNews = useCallback(
     async (prefs: DashboardPreferences, forceRefresh: boolean) => {
       if (pinRequired) return;
       await Promise.resolve();
+      const prefsKey = getNewsCacheKey(prefs);
+
+      if (!forceRefresh) {
+        try {
+          const raw = window.localStorage.getItem(NEWS_CACHE_KEY);
+          if (raw) {
+            const cached = JSON.parse(raw) as {
+              key?: string;
+              savedAt?: number;
+              payload?: NewsApiResponse;
+            };
+            if (
+              cached.key === prefsKey &&
+              cached.payload?.items?.length &&
+              typeof cached.savedAt === "number" &&
+              Date.now() - cached.savedAt < 30 * 60 * 1000
+            ) {
+              setNewsItems(cached.payload.items);
+              setNewsFetchedAt(cached.payload.fetchedAt);
+              setNewsAiEnhanced(Boolean(cached.payload.aiEnhanced));
+              setNewsWarning(cached.payload.warning);
+              setNewsSourcesSummary(cached.payload.sourcesSummary);
+            }
+          }
+        } catch {
+          // Ignore malformed local cache
+        }
+      }
+
       setNewsLoading(true);
       try {
         const res = await apiFetch("/api/news", {
@@ -293,6 +334,19 @@ export default function DashboardPage() {
         setNewsWarning(data.warning);
         setNewsStatusNote(data.statusNote);
         setNewsSourcesSummary(data.sourcesSummary);
+
+        try {
+          window.localStorage.setItem(
+            NEWS_CACHE_KEY,
+            JSON.stringify({
+              key: prefsKey,
+              savedAt: Date.now(),
+              payload: data,
+            })
+          );
+        } catch {
+          // Ignore storage quota errors
+        }
       } finally {
         setNewsLoading(false);
       }

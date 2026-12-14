@@ -23,6 +23,13 @@ create table if not exists public.notes (
 create index if not exists idx_notes_profile_pinned_updated
   on public.notes (profile_key, is_pinned desc, updated_at desc);
 
+create table if not exists public.news_cache (
+  cache_key text primary key,
+  candidate_fingerprint text not null default '',
+  payload jsonb not null,
+  updated_at timestamptz not null default now()
+);
+
 -- Create private storage bucket for pasted note screenshots/images (5 MB limit)
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values (

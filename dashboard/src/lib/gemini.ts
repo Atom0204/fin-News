@@ -32,7 +32,14 @@ function safeParseJson<T>(text: string | undefined): T | null {
   }
 }
 
-const GEMINI_MODEL_FALLBACKS = [
+const NEWS_MODEL_FALLBACKS = [
+  "gemini-3.5-flash-lite",
+  "gemini-3.5-flash",
+  "gemini-3.1-flash-lite",
+  "gemini-3.6-flash",
+];
+
+const ANALYSIS_MODEL_FALLBACKS = [
   "gemini-3.5-flash",
   "gemini-3.5-flash-lite",
   "gemini-3.6-flash",
@@ -42,10 +49,11 @@ const GEMINI_MODEL_FALLBACKS = [
 async function generateJsonWithFallback(
   ai: GoogleGenAI,
   prompt: string,
-  temperature: number
+  temperature: number,
+  models: string[] = ANALYSIS_MODEL_FALLBACKS
 ) {
   let lastError: unknown;
-  for (const model of GEMINI_MODEL_FALLBACKS) {
+  for (const model of models) {
     try {
       return await ai.models.generateContent({
         model,
@@ -106,12 +114,16 @@ export async function curateInvestmentNewsWithGemini(
     };
   }
 
-  const candidatePool = articles.slice(0, 26);
+  const candidatePool = articles.slice(0, 18);
   const allowedTopics = prefs.topics.length > 0 ? prefs.topics : ["Equities"];
-  const depthInstruction =
-    prefs.summaryDepth === "detailed"
-      ? "Write a crisp 2-3 sentence summary explaining market impact and context."
-      : "Write a tight 1-2 sentence investor summary.";
+  const isDetailed = prefs.summaryDepth === "detailed";
+  const depthInstruction = isDetailed
+    ? "Write a crisp 2-3 sentence summary explaining market impact and context."
+    : "Write a tight 1-2 sentence investor summary.";
+
+  const takeawaySchema = isDetailed
+    ? `\n  "investorTakeaway": "short 6-12 word takeaway",`
+    : "";
 
   const prompt = `You are a senior institutional investment editor.
 Filter and annotate the following financial news candidates for an investor with these preferences:
@@ -129,8 +141,7 @@ Rules:
   "id": "exact id from input",
   "category": "string",
   "sentiment": "Bullish" | "Bearish" | "Neutral",
-  "aiSummary": "string",
-  "investorTakeaway": "short 6-12 word takeaway",
+  "aiSummary": "string",${takeawaySchema}
   "relevanceScore": 1-5,
   "relatedTickers": ["optional ticker symbols"]
 }
@@ -142,12 +153,17 @@ ${JSON.stringify(
       title: a.title,
       source: a.source,
       region: a.region,
-      snippet: a.snippet,
+      snippet: a.snippet.slice(0, 140),
     }))
   )}`;
 
   try {
-    const response = await generateJsonWithFallback(ai, prompt, 0);
+    const response = await generateJsonWithFallback(
+      ai,
+      prompt,
+      0,
+      NEWS_MODEL_FALLBACKS
+    );
 
     const parsed = safeParseJson<GeminiCuratedRow[]>(response.text);
     if (!Array.isArray(parsed) || parsed.length === 0) {
@@ -261,7 +277,12 @@ Return ONLY valid JSON matching this exact structure:
   "catalystsToWatch": ["catalyst 1", "catalyst 2", "catalyst 3"]
 }`;
 
-  const response = await generateJsonWithFallback(ai, prompt, 0.25);
+  const response = await generateJsonWithFallback(
+    ai,
+    prompt,
+    0.25,
+    ANALYSIS_MODEL_FALLBACKS
+  );
 
   const parsed = safeParseJson<Omit<StockAiAnalysis, "symbol" | "generatedAt">>(
     response.text

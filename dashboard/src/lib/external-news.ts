@@ -1,10 +1,11 @@
-import YahooFinance from "yahoo-finance2";
 import { DashboardPreferences, MarketRegion } from "@/types/dashboard";
 import type { RawNewsArticle } from "./news-sources";
 
-const yahooFinance = new YahooFinance({
-  suppressNotices: ["yahooSurvey"],
-});
+const YAHOO_HEADERS = {
+  "User-Agent":
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+  Accept: "application/json,text/plain,*/*",
+};
 
 function normalizeTitleKey(title: string): string {
   return title.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 56);
@@ -96,7 +97,7 @@ export async function fetchMarketauxNews(
 
     const res = await fetch(
       `https://api.marketaux.com/v1/news/all?${params.toString()}`,
-      { cache: "no-store", signal: AbortSignal.timeout(6500) }
+      { cache: "no-store", signal: AbortSignal.timeout(3000) }
     );
 
     if (!res.ok) {
@@ -141,7 +142,7 @@ export async function fetchMarketauxNews(
           publishedAt: Number.isFinite(pubMs)
             ? new Date(pubMs).toISOString()
             : "1970-01-01T00:00:00.000Z",
-          snippet: (d.snippet || d.description || "").slice(0, 320),
+          snippet: (d.snippet || d.description || "").slice(0, 140),
           region,
         };
       });
@@ -223,7 +224,7 @@ export async function fetchNewsDataArticles(
 
     const res = await fetch(
       `https://newsdata.io/api/1/latest?${params.toString()}`,
-      { cache: "no-store", signal: AbortSignal.timeout(6500) }
+      { cache: "no-store", signal: AbortSignal.timeout(3000) }
     );
 
     if (!res.ok) {
@@ -276,7 +277,7 @@ export async function fetchNewsDataArticles(
           source: r.source_name || r.source_id || "NewsData Business",
           url: r.link || "#",
           publishedAt: isoDate,
-          snippet: (r.description || "").slice(0, 320),
+          snippet: (r.description || "").slice(0, 140),
           region,
         };
       });
@@ -296,7 +297,7 @@ export async function fetchNewsDataArticles(
 }
 
 // ============================================================================
-// Watchlist Ticker Headlines via Yahoo Finance (Unlimited / No API Key)
+// Watchlist Ticker Headlines via Crumb-Free Yahoo Search (No API Key)
 // ============================================================================
 export async function fetchWatchlistYahooNews(
   watchlist: string[]
@@ -306,30 +307,54 @@ export async function fetchWatchlistYahooNews(
 
   const settled = await Promise.allSettled(
     tickers.map(async (sym) => {
-      const res = await yahooFinance.search(sym, {
-        newsCount: 2,
-        quotesCount: 0,
-      });
       const region: MarketRegion =
         sym.endsWith(".NS") || sym.endsWith(".BO") ? "IN" : "US";
 
-      return (res.news ?? []).slice(0, 2).map((item) => {
-        const title = String(item.title ?? "").trim() || `${sym} Market Update`;
-        const publishedAt =
-          item.providerPublishTime instanceof Date
-            ? item.providerPublishTime.toISOString()
-            : "1970-01-01T00:00:00.000Z";
+      for (const host of ["query2.finance.yahoo.com", "query1.finance.yahoo.com"]) {
+        try {
+          const res = await fetch(
+            `https://${host}/v1/finance/search?q=${encodeURIComponent(
+              sym
+            )}&quotesCount=0&newsCount=2`,
+            {
+              headers: YAHOO_HEADERS,
+              cache: "no-store",
+              signal: AbortSignal.timeout(2500),
+            }
+          );
+          if (!res.ok) continue;
+          const json = (await res.json()) as {
+            news?: {
+              title?: string;
+              publisher?: string;
+              link?: string;
+              providerPublishTime?: number;
+            }[];
+          };
 
-        return {
-          id: `${region}-${normalizeTitleKey(title)}`,
-          title,
-          source: `${item.publisher || "Yahoo Finance"} · ${sym}`,
-          url: item.link || "#",
-          publishedAt,
-          snippet: `Watchlist update related to ${sym}.`,
-          region,
-        } satisfies RawNewsArticle;
-      });
+          return (json.news ?? []).slice(0, 2).map((item) => {
+            const title =
+              String(item.title ?? "").trim() || `${sym} Market Update`;
+            const publishedAt =
+              typeof item.providerPublishTime === "number"
+                ? new Date(item.providerPublishTime * 1000).toISOString()
+                : "1970-01-01T00:00:00.000Z";
+
+            return {
+              id: `${region}-${normalizeTitleKey(title)}`,
+              title,
+              source: `${item.publisher || "Yahoo Finance"} · ${sym}`,
+              url: item.link || "#",
+              publishedAt,
+              snippet: `Watchlist update related to ${sym}.`,
+              region,
+            } satisfies RawNewsArticle;
+          });
+        } catch {
+          // Try next host
+        }
+      }
+      return [];
     })
   );
 
