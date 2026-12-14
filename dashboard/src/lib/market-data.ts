@@ -240,15 +240,6 @@ function formatPointLabel(date: Date, range: ChartRange): string {
   });
 }
 
-function getIstDateKey(isoTime: string): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Kolkata",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date(isoTime));
-}
-
 interface YahooV8ChartPayload {
   chart?: {
     result?: {
@@ -556,12 +547,21 @@ export async function getStockDetail(
     }
   }
 
-  // For 1D view, keep only the latest trading session's intraday bars in IST
-  if (range === "1D" && points.length > 0) {
-    const latestDay = getIstDateKey(points[points.length - 1].time);
-    const sameDay = points.filter((p) => getIstDateKey(p.time) === latestDay);
-    if (sameDay.length >= 4) {
-      points = sameDay;
+  // For 1D view, keep only the latest trading session (split on >4h gap so US sessions crossing IST midnight stay intact)
+  if (range === "1D" && points.length > 1) {
+    const SESSION_GAP_MS = 4 * 60 * 60 * 1000;
+    let startIdx = 0;
+    for (let i = points.length - 1; i > 0; i--) {
+      const prevMs = new Date(points[i - 1].time).getTime();
+      const currMs = new Date(points[i].time).getTime();
+      if (currMs - prevMs > SESSION_GAP_MS) {
+        startIdx = i;
+        break;
+      }
+    }
+    const latestSession = points.slice(startIdx);
+    if (latestSession.length >= 4) {
+      points = latestSession;
     }
   }
 

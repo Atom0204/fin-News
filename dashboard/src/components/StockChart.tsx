@@ -125,6 +125,49 @@ export function StockChart({
     });
   };
 
+  const formatAxisTick = (point: ChartPoint): string => {
+    const d = new Date(point.time);
+    if (Number.isNaN(d.getTime())) return point.label;
+    if (range === "1D") {
+      return d.toLocaleTimeString("en-IN", {
+        timeZone: "Asia/Kolkata",
+        hour: "numeric",
+        minute: "2-digit",
+        hour12: true,
+      });
+    }
+    if (range === "5D") {
+      return d.toLocaleString("en-IN", {
+        timeZone: "Asia/Kolkata",
+        month: "short",
+        day: "numeric",
+        hour: "numeric",
+        hour12: true,
+      });
+    }
+    return d.toLocaleDateString("en-IN", {
+      timeZone: "Asia/Kolkata",
+      month: "short",
+      day: "numeric",
+      year: range === "5Y" ? "2-digit" : undefined,
+    });
+  };
+
+  const axisTicks = useMemo(() => {
+    if (points.length < 2) return [];
+    const indices =
+      points.length <= 4
+        ? points.map((_, i) => i)
+        : [
+            0,
+            Math.floor((points.length - 1) / 3),
+            Math.floor(((points.length - 1) * 2) / 3),
+            points.length - 1,
+          ];
+    const unique = Array.from(new Set(indices));
+    return unique.map((idx) => points[idx]);
+  }, [points]);
+
   return (
     <div className="rounded-xl border border-sand bg-canvas/70 p-3.5">
       {/* Header row */}
@@ -263,8 +306,19 @@ export function StockChart({
         )}
       </div>
 
+      {/* X-Axis Timings (IST) */}
+      {axisTicks.length >= 2 && (
+        <div className="mt-1.5 flex items-center justify-between border-t border-sand/60 pt-1.5 font-mono text-[10px] text-slate">
+          {axisTicks.map((pt, idx) => (
+            <span key={pt.time + "-" + idx} className="truncate">
+              {formatAxisTick(pt)}
+            </span>
+          ))}
+        </div>
+      )}
+
       {stats && (
-        <div className="mt-2 flex items-center justify-between font-mono text-[11px] tabular-nums text-slate">
+        <div className="mt-1.5 flex items-center justify-between font-mono text-[11px] tabular-nums text-slate">
           <span>Low: {formatCurrency(stats.minVal, currency)}</span>
           <span>High: {formatCurrency(stats.maxVal, currency)}</span>
         </div>
